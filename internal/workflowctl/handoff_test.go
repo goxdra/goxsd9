@@ -84,11 +84,12 @@ func (f *handoffFixture) executeGit(command string, args []string) (string, erro
 }
 
 func (f *handoffFixture) executeGitHub(command string) (string, error) {
+	if strings.HasPrefix(command, "api graphql -f query="+projectInventoryQuery) {
+		return "", errors.New("whole-Project enumeration is forbidden in needs-human handoff")
+	}
 	switch command {
 	case "api repos/goxdra/goxsd9/issues/14":
 		return f.issueStateJSON(), nil
-	case "project item-list 1 --owner goxdra --format json --limit 500":
-		return "", errors.New("whole-Project enumeration is forbidden in needs-human handoff")
 	case "api --paginate repos/goxdra/goxsd9/issues/14/comments?per_page=100":
 		return f.commentsJSON()
 	case "issue edit 14 --repo goxdra/goxsd9 --add-label needs-human":

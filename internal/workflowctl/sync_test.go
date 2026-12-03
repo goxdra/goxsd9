@@ -109,8 +109,8 @@ func TestSetIssueProjectStatusIsIdempotent(t *testing.T) {
 	application := app{executeCommand: func(_ string, _ io.Reader, name string, args ...string) (string, error) {
 		commands++
 		command := name + " " + strings.Join(args, " ")
-		if command == "gh project item-list 1 --owner goxdra --format json --limit 500" {
-			return `{"items":[{"content":{"number":141,"repository":"goxdra/goxsd9","type":"Issue"},"id":"item-141","status":"Done"}],"totalCount":1}`, nil
+		if projectInventoryTestCommand(name, args) {
+			return projectInventoryTestFromLegacy(`{"items":[{"content":{"number":141,"repository":"goxdra/goxsd9","type":"Issue"},"id":"item-141","status":"Done"}],"totalCount":1}`), nil
 		}
 		return "", fmt.Errorf("unexpected idempotent command: %s", command)
 	}}

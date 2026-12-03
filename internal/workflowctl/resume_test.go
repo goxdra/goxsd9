@@ -1154,8 +1154,8 @@ func (b *resumeBackend) executeGH(args ...string) (string, error) {
 		b.needsHuman = false
 		return "", nil
 	}
-	if strings.HasPrefix(joined, "project item-list ") {
-		return fmt.Sprintf(`{"items":[{"id":"item","status":%q,"content":{"number":14,"repository":"goxdra/goxsd9","type":"Issue"}}],"totalCount":1}`, b.projectStatus), nil
+	if strings.HasPrefix(joined, "api graphql -f query="+projectInventoryQuery) {
+		return projectInventoryTestFromLegacy(fmt.Sprintf(`{"items":[{"id":"item","status":%q,"content":{"number":14,"repository":"goxdra/goxsd9","type":"Issue"}}],"totalCount":1}`, b.projectStatus)), nil
 	}
 	if strings.HasPrefix(joined, "project field-list ") {
 		return `{"fields":[{"id":"status-id","name":"Status","options":[{"id":"backlog-id","name":"Backlog"},{"id":"picked-id","name":"Picked"}]}]}`, nil

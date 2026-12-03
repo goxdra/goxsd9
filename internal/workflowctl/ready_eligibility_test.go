@@ -175,15 +175,15 @@ func assertReadyRepositoryHealth(t *testing.T, fixture backlogFixture, counts ba
 func TestReadyPickRefusesIncompleteInventoryBeforeSelecting(t *testing.T) {
 	fixture := backlogFixture{relations: map[int]issueRelations{}}
 	for _, response := range []string{
-		`{"items":[],"totalCount":1}`,
-		`{"items":[{"content":{"type":"Issue","number":41,"repository":"goxdra/goxsd9"},"status":"Ready","labels":["needs-human"]}],"totalCount":1,"unexpected":true}`,
-		`{"items":[{"content":{"type":"Issue","number":41,"repository":"other/example"},"status":"Ready"}],"totalCount":2}`,
-		`{"items":[{"content":{"type":"Issue","number":0,"repository":"other/example"},"status":"Ready"}],"totalCount":1}`,
+		projectInventoryTestPage(nil, 1, false, ""),
+		`{"data":{"node":null}}`,
+		projectInventoryTestPage([]projectItem{readyTestItem(41, "Ready", "Issue", "other/example", "M", "P1", nil)}, 2, false, ""),
+		projectInventoryTestPage([]projectItem{readyTestItem(0, "Ready", "Issue", "other/example", "M", "P1", nil)}, 1, false, ""),
 	} {
 		t.Run(response, func(t *testing.T) {
 			output, calls, err := runReadyPickFixture(t, fixture, response, []string{"pick", "--json"})
-			if err == nil || backlogExitCode(err) != 1 || !strings.Contains(err.Error(), "decode Project items") {
-				t.Fatalf("pick error = %v, want Project decode error", err)
+			if err == nil || backlogExitCode(err) != 1 || !strings.Contains(err.Error(), "project inventory page") {
+				t.Fatalf("pick error = %v, want Project inventory error", err)
 			}
 			if output != "" || len(calls) != 0 {
 				t.Fatalf("pick output = %q, dependency calls = %v, want neither", output, calls)
@@ -213,7 +213,7 @@ func runReadyPickFixture(t *testing.T, fixture backlogFixture, projectOutput str
 			}
 			return realCommand.command(dir, name, commandArgs...)
 		}
-		if projectOutput != "" && name == "gh" && strings.HasPrefix(strings.Join(commandArgs, " "), "project item-list ") {
+		if projectOutput != "" && projectInventoryTestCommand(name, commandArgs) {
 			return projectOutput, nil
 		}
 		return backend(dir, input, name, commandArgs...)

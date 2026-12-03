@@ -299,9 +299,8 @@ func TestBacklogHealthTransportAndDecodeErrorsDoNotRender(t *testing.T) {
 		{name: "project transport"},
 		{name: "project decode", projectOut: "{", wantProjectDecode: true},
 		{name: "project partial", projectOut: `{}`, wantProjectDecode: true},
-		{name: "project missing total count", projectOut: `{"items":[]}`, wantProjectDecode: true},
-		{name: "project null total count", projectOut: `{"items":[],"totalCount":null}`, wantProjectDecode: true},
-		{name: "project unknown", projectOut: `{"items":[],"totalCount":0,"unexpected":true}`, wantProjectDecode: true},
+		{name: "project missing total count", projectOut: strings.Replace(projectInventoryTestPage(nil, 0, false, ""), `"totalCount":0`, `"totalCount":null`, 1), wantProjectDecode: true},
+		{name: "project null node", projectOut: `{"data":{"node":null}}`, wantProjectDecode: true},
 		{name: "dependency transport", dependency: true},
 	}
 
@@ -373,8 +372,8 @@ func assertBacklogHealthError(t *testing.T, test backlogErrorFixture) {
 	sentinel := errors.New(test.name)
 	output, err := runBacklogHealthError(t, test, fixture, sentinel)
 	if test.wantProjectDecode {
-		if err == nil || !strings.Contains(err.Error(), "decode Project items") {
-			t.Fatalf("error = %v, want Project decode context", err)
+		if err == nil || !strings.Contains(err.Error(), "project inventory page") {
+			t.Fatalf("error = %v, want Project inventory context", err)
 		}
 	}
 	if !test.wantProjectDecode && !errors.Is(err, sentinel) {
@@ -410,16 +409,19 @@ func backlogErrorExecutor(t *testing.T, test backlogErrorFixture, fixture backlo
 		if name != "gh" || len(args) == 0 {
 			return "", fmt.Errorf("unexpected command %s %v", name, args)
 		}
-		if args[0] != "project" {
+		if projectInventoryTestCommand(name, args) {
+			if test.dependency {
+				return projectInventoryTestFromLegacy(encodedList), nil
+			}
+			if test.projectOut != "" {
+				return test.projectOut, nil
+			}
 			return "", sentinel
 		}
 		if test.dependency {
-			return encodedList, nil
+			return "", sentinel
 		}
-		if test.projectOut != "" {
-			return test.projectOut, nil
-		}
-		return "", sentinel
+		return "", fmt.Errorf("unexpected command %s %v", name, args)
 	}
 }
 
@@ -528,8 +530,8 @@ func backlogProjectResponseExecutor(t *testing.T, projectOut string) commandExec
 		if name == "git" && reflect.DeepEqual(args, []string{"rev-parse", "--show-toplevel"}) {
 			return "/repo", nil
 		}
-		if name == "gh" && strings.Join(args, " ") == "project item-list 1 --owner goxdra --format json --limit 500" {
-			return projectOut, nil
+		if projectInventoryTestCommand(name, args) {
+			return projectInventoryTestFromLegacy(projectOut), nil
 		}
 		return "", fmt.Errorf("unexpected command: %s %s", name, strings.Join(args, " "))
 	}
@@ -542,8 +544,8 @@ func backlogFixtureExecutor(t *testing.T, fixture backlogFixture, dependencyCall
 		if name == "git" && reflect.DeepEqual(args, []string{"rev-parse", "--show-toplevel"}) {
 			return "/repo", nil
 		}
-		if name == "gh" && strings.Join(args, " ") == "project item-list 1 --owner goxdra --format json --limit 500" {
-			return encodedList, nil
+		if projectInventoryTestCommand(name, args) {
+			return projectInventoryTestFromLegacy(encodedList), nil
 		}
 		number, ok := backlogDependencyNumber(args)
 		if name != "gh" || !ok {
