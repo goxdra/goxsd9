@@ -33,9 +33,8 @@ Dirty handoff: `# Dirty no-PR claim handoff: issue #N`, blank, then `Run:`,
 `Worktree:`, `Preserved state SHA-256:` with backticked values; both heads equal
 `--expected-head`; end `No source commit or PR was published.` and LF.
 `claim resume-state` seals index, tracked, nonignored untracked bytes; recheck before mutation. Initial recovery requires OPEN+needs-human+Backlog; unpublished claims retain it until integration. Verified retries may be Picked without needs-human; no-source reconciles after renewal.
-`workflowctl sync` updates Project status/claim refs, not `main`/submodules;
-run-local refs inventory-only. `base-sync` fast-forwards `main`/pins; never
-resets/rebases/stashes/discards.
+Sync/pick/health require complete ordered Project pages before edits/reports;
+`base-sync` only fast-forwards `main`/pins; run-local refs remain inventory-only.
 Retain checked `pr open`'s URL or verify the open fixed-branch PR. Use
 `.agents/skills/develop/SKILL.md` for metadata commands. Freeze exact REST
 base for signals/audit/evidence; avoid `origin/main` and merge-base.

@@ -2515,10 +2515,11 @@ func TestClaimReadsIssueStateWhenProjectContentOmitsIt(t *testing.T) {
 func claimStateCommand(t *testing.T, issue string) commandExecutor {
 	t.Helper()
 	return func(_ string, _ io.Reader, name string, args ...string) (string, error) {
+		if projectInventoryTestCommand(name, args) {
+			return projectInventoryTestFromLegacy(`{"items":[{"content":{"number":13,"repository":"goxdra/goxsd9","type":"Issue"},"id":"item-13","status":"Ready"}],"totalCount":1}`), nil
+		}
 		command := name + " " + strings.Join(args, " ")
 		switch command {
-		case "gh project item-list 1 --owner goxdra --format json --limit 500":
-			return `{"items":[{"content":{"number":13,"repository":"goxdra/goxsd9","type":"Issue"},"id":"item-13","status":"Ready"}],"totalCount":1}`, nil
 		case "gh api repos/goxdra/goxsd9/issues/13":
 			return issue, nil
 		default:
@@ -2886,6 +2887,9 @@ func (b *workflowBackend) executeGitHub(input []byte, args []string) (string, er
 }
 
 func (b *workflowBackend) executeGitHubIssue13(_ []byte, joined string) (string, bool, error) {
+	if strings.HasPrefix(joined, "api graphql -f query="+projectInventoryQuery) {
+		return projectInventoryTestFromLegacy(b.projectItemsJSON()), true, nil
+	}
 	if strings.HasPrefix(joined, "api graphql -f query="+claimResumeProjectIssueQuery) {
 		if !strings.Contains(joined, "-F number=13") || strings.Contains(joined, "-f after=") {
 			return "", true, fmt.Errorf("unexpected issue-scoped Project query: %s", joined)
@@ -2906,8 +2910,6 @@ func (b *workflowBackend) executeGitHubIssue13(_ []byte, joined string) (string,
 	case "issue edit 13 --repo goxdra/goxsd9 --add-label needs-human":
 		b.needsHuman = true
 		return "", true, nil
-	case "project item-list 1 --owner goxdra --format json --limit 500":
-		return b.projectItemsJSON(), true, nil
 	case "project field-list 1 --owner goxdra --format json":
 		return `{"fields":[{"id":"status-id","name":"Status","options":[{"id":"backlog-id","name":"Backlog"},{"id":"done-id","name":"Done"}]}]}`, true, nil
 	case "project item-edit --project-id PVT_kwDOEupz2s4Bgc9A --id item-13 --field-id status-id --single-select-option-id backlog-id":
