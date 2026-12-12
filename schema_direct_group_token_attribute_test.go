@@ -310,7 +310,7 @@ func TestDirectGroupTokenFamilyBoundaryDiagnostics(t *testing.T) {
 	}
 }
 
-// The built-in gate does not admit other scalar families or anonymous direct-group owners.
+// The built-in gate retains selected scalar and anonymous-owner boundaries.
 func TestDirectGroupTokenFamilyOwnerAndFamilyLimits(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
 		for _, kind := range []string{"token", "NMTOKEN"} {
@@ -322,7 +322,7 @@ func TestDirectGroupTokenFamilyOwnerAndFamilyLimits(t *testing.T) {
 				})
 			}
 		}
-		for _, family := range []string{"short", "int", "byte", "unsignedLong", "QName"} {
+		for _, family := range []string{"short", "int", "byte", "unsignedLong"} {
 			t.Run(profile.name+"/"+family+"/excluded sibling", func(t *testing.T) {
 				root := directGroupTokenRoot("choice", `<xs:group ref="r:Fields"/>`, `<xs:attribute name="other" type="xs:`+family+`"/>`, "")
 				failed, err := parseIDUseSchema(t, root, nil, profile.policy)

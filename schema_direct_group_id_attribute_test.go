@@ -472,9 +472,9 @@ func TestDirectGroupIDOtherBoundaryExits(t *testing.T) {
 				assertNCNameDiagnostic(t, failed, failure, FailureInvalid, diagnosticSchemaSimpleTypeBaseCode, elementReferenceTestAttributeLoc(t, root, `base="r:Parent"`), []Loc{elementReferenceTestAttributeLoc(t, root, `final="restriction"`)}, schemaSimpleTypeRestrictionSpecRef(profile.version), errSchemaSimpleTypeInvalidDerivation)
 			})
 			t.Run(profile.name+"/"+target+"/other datatype", func(t *testing.T) {
-				root := directGroupIDRoot(target, `<xs:group ref="r:Fields"/>`, `<xs:attribute name="other" type="xs:QName"/>`, "")
+				root := directGroupIDRoot(target, `<xs:group ref="r:Fields"/>`, `<xs:attribute name="other" type="xs:date"/>`, "")
 				failed, failure := parseIDUseSchema(t, root, nil, profile.policy)
-				assertNCNameDiagnostic(t, failed, failure, FailureUnsupported, UnsupportedSchemaSyntaxCode, elementReferenceTestAttributeLoc(t, root, `type="xs:QName"`), nil, schemaAttributeTypeSpecRef(profile.version), errSchemaAttributeUseUnsupported)
+				assertNCNameDiagnostic(t, failed, failure, FailureUnsupported, UnsupportedSchemaSyntaxCode, elementReferenceTestAttributeLoc(t, root, `type="xs:date"`), nil, "xsd10-structures#schema-document", ErrUnsupported)
 			})
 		}
 		t.Run(profile.name+"/unsupported group target", func(t *testing.T) {

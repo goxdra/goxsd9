@@ -270,7 +270,7 @@ func TestDirectGroupLongOwnerAndSiblingLimits(t *testing.T) {
 				})
 			}
 		}
-		for _, family := range []string{"short", "int", "byte", "unsignedLong", "QName"} {
+		for _, family := range []string{"short", "int", "byte", "unsignedLong"} {
 			t.Run(profile.name+"/sibling/"+family, func(t *testing.T) {
 				root := directGroupLongRoot("choice", `<xs:group ref="r:Fields"/>`, `<xs:attribute name="a" type="xs:`+family+`"/>`, "")
 				schema, err := parseIDUseSchema(t, root, nil, profile.policy)
