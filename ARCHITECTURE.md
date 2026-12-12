@@ -107,7 +107,7 @@ Local lists use precisionDecimal; unions pair precisionDecimal/negativeInteger.
 Named grouped extensions query optional local `final` through structurally
 matched named `xs:simpleDerivationSet`; its union/list values and consumers reject.
 Facet-free `QName` refs, global attributes, and local uses on named
-empty/choice/sequence owners query. Other local forms and consumers reject.
+empty/direct-choice/direct-sequence/direct-all owners query. Other local forms and consumers reject.
 
 ## Datatypes
 
