@@ -8101,7 +8101,7 @@ func schemaNamedLocalQNameAttributeTypeSupported(reference schemaSimpleTypeRefer
 	if !schemaGlobalQNameAttributeTypeSupported(reference) || owner.complexType == nil {
 		return false
 	}
-	if schemaNamedDirectAllLocalStringAttributeOwnerSupported(owner) {
+	if schemaNamedDirectAllLocalStringAttributeOwnerSupported(owner) || schemaNamedDirectGroupLocalStringAttributeOwnerSupported(owner) {
 		return true
 	}
 	switch body := owner.complexType.body.(type) {

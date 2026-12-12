@@ -9,6 +9,9 @@ import (
 )
 
 func qnameLocalOwner(shape, uses string) string {
+	if shape == "group" {
+		return `<xs:complexType name="Record"><xs:group ref="r:Fields"/>` + uses + `</xs:complexType><xs:group name="Fields"><xs:choice/></xs:group>`
+	}
 	return namedLanguageAnyURIOwner(shape, uses)
 }
 
@@ -227,7 +230,7 @@ func TestQNameLocalAttributeBuiltinAndProhibited(t *testing.T) {
 //nolint:gocognit // Every excluded attribute form is exercised at each affected owner boundary.
 func TestQNameLocalAttributeExcludedForms(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
-		for _, shape := range []string{"empty", "choice", "sequence", "all"} {
+		for _, shape := range []string{"empty", "choice", "sequence", "all", "group"} {
 			for _, test := range []struct {
 				name, use, declaration, marker, spec string
 				cause                                error
@@ -265,7 +268,7 @@ func TestQNameLocalAttributeExcludedForms(t *testing.T) {
 //nolint:gocognit // Each earlier resolution/syntax exit is observed before the supported type gate.
 func TestQNameLocalAttributeAlternateExits(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
-		for _, shape := range []string{"empty", "choice", "sequence", "all"} {
+		for _, shape := range []string{"empty", "choice", "sequence", "all", "group"} {
 			for _, test := range []struct {
 				name, use, declaration, primary, related, code, spec string
 				class                                                FailureClass
@@ -318,7 +321,6 @@ func TestQNameLocalAttributeExcludedOwners(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
 		for _, typeName := range []string{"xs:QName", "r:Alias"} {
 			for _, test := range []struct{ name, body string }{
-				{"direct group", `<xs:group name="G"><xs:sequence><xs:element name="item" type="xs:integer"/></xs:sequence></xs:group><xs:complexType name="Record"><xs:group ref="r:G"/><xs:attribute name="a" type="%s"/></xs:complexType>`},
 				{"sequence extension", `<xs:complexType name="Base"/><xs:complexType name="Record"><xs:complexContent><xs:extension base="r:Base"><xs:sequence><xs:element name="item" type="xs:integer"/></xs:sequence><xs:attribute name="a" type="%s"/></xs:extension></xs:complexContent></xs:complexType>`},
 				{"grouped extension", `<xs:group name="G"><xs:sequence><xs:element name="item" type="xs:integer"/></xs:sequence></xs:group><xs:complexType name="Base"/><xs:complexType name="Record"><xs:complexContent><xs:extension base="r:Base"><xs:group ref="r:G"/><xs:attribute name="a" type="%s"/></xs:extension></xs:complexContent></xs:complexType>`},
 				{"anonymous empty", `<xs:element name="root"><xs:complexType><xs:attribute name="a" type="%s"/></xs:complexType></xs:element>`},
@@ -341,7 +343,7 @@ func TestQNameLocalAttributeExcludedOwners(t *testing.T) {
 //nolint:gocognit // A facet on the completed type must fail before local use publication.
 func TestQNameLocalAttributeFacetsAndVisibility(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
-		for _, shape := range []string{"empty", "choice", "sequence", "all"} {
+		for _, shape := range []string{"empty", "choice", "sequence", "all", "group"} {
 			for _, test := range []struct{ name, declaration, marker string }{
 				{"direct pattern", `<xs:simpleType name="Alias"><xs:restriction base="xs:QName"><xs:pattern value=".*"/></xs:restriction></xs:simpleType>`, `<xs:pattern`},
 				{"inherited enumeration", `<xs:simpleType name="Parent"><xs:restriction base="xs:QName"><xs:enumeration value="r:v"/></xs:restriction></xs:simpleType><xs:simpleType name="Alias"><xs:restriction base="r:Parent"/></xs:simpleType>`, `<xs:enumeration`},
@@ -377,7 +379,7 @@ func TestQNameLocalAttributeFacetsAndVisibility(t *testing.T) {
 //nolint:gocognit // Duplicate global identities precede local QName use mapping in every owner shape.
 func TestQNameLocalAttributeDuplicateAndEditionLabel(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
-		for _, shape := range []string{"empty", "choice", "sequence", "all"} {
+		for _, shape := range []string{"empty", "choice", "sequence", "all", "group"} {
 			for _, label := range []string{"1.0", "1.1"} {
 				t.Run(profile.name+"/"+shape+"/"+label, func(t *testing.T) {
 					root := languageUseRoot(qnameLocalOwner(shape, `<xs:attribute name="a" type="r:Alias"/>`) + `<xs:simpleType name="Alias"><xs:restriction base="xs:QName"/></xs:simpleType>`)
