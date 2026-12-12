@@ -8107,6 +8107,8 @@ func schemaNamedLocalQNameAttributeTypeSupported(reference schemaSimpleTypeRefer
 	switch body := owner.complexType.body.(type) {
 	case *schemaComplexTypeAttributeOnlyBodyInput:
 		return body != nil
+	case *schemaComplexTypeExtensionBodyInput:
+		return schemaNamedSequenceExtensionTokenFamilySupported(body)
 	case *schemaComplexTypeDirectBodyInput:
 		if body == nil {
 			return false
