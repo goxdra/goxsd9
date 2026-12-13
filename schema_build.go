@@ -9556,9 +9556,9 @@ func resolveSchemaModelGroups(
 	visibleSources map[SourceID][]SourceID,
 	simpleTypes schemaSimpleTypeResolution,
 	version XSDVersion,
-) ([]schemaModelGroupResult, error) {
+) (schemaModelGroupResolution, error) {
 	if len(simpleTypes.results) != len(records) || simpleTypes.byInput == nil {
-		return nil, newSchemaBridgeInvariant(Loc{}, "model group resolution has incomplete simple type results")
+		return schemaModelGroupResolution{}, newSchemaBridgeInvariant(Loc{}, "model group resolution has incomplete simple type results")
 	}
 	resolver := schemaModelGroupResolver{
 		records: records, byName: byName, visibleSources: visibleSources,
@@ -9571,22 +9571,35 @@ func resolveSchemaModelGroups(
 			continue
 		}
 		if err := resolver.visit(index, Loc{}); err != nil {
-			return nil, err
+			if resolver.deferredUnsupported != nil {
+				var diagnostic Diagnostic
+				if errors.As(err, &diagnostic) && diagnostic.Class() != FailureInternal {
+					return schemaModelGroupResolution{deferredUnsupported: resolver.deferredUnsupported, interrupted: true}, nil
+				}
+			}
+			return schemaModelGroupResolution{}, err
 		}
 	}
-	return resolver.results, nil
+	return schemaModelGroupResolution{groups: resolver.results, deferredUnsupported: resolver.deferredUnsupported}, nil
+}
+
+type schemaModelGroupResolution struct {
+	groups              []schemaModelGroupResult
+	deferredUnsupported error
+	interrupted         bool
 }
 
 type schemaModelGroupResolver struct {
-	records        []schemaComponentRecord
-	byName         map[QName][]int
-	visibleSources map[SourceID][]SourceID
-	simpleTypes    schemaSimpleTypeResolution
-	version        XSDVersion
-	results        []schemaModelGroupResult
-	states         []uint8
-	stack          []int
-	incoming       []Loc
+	records             []schemaComponentRecord
+	byName              map[QName][]int
+	visibleSources      map[SourceID][]SourceID
+	simpleTypes         schemaSimpleTypeResolution
+	version             XSDVersion
+	results             []schemaModelGroupResult
+	states              []uint8
+	stack               []int
+	incoming            []Loc
+	deferredUnsupported error
 }
 
 func (resolver *schemaModelGroupResolver) visit(index int, incoming Loc) error {
@@ -9810,15 +9823,30 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		true, false, true, true,
 	)
 	if err != nil {
+		if resolver.deferLocalUnsupported(err) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if !namedModelGroupLocalTypeAllowed(resolved) {
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic Boolean/decimal/integer/string/token families", resolver.version)
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic Boolean/decimal/integer/string/token families", resolver.version))
+		return nil, nil
 	}
 	if !input.occurrences.mapsToParticle() {
 		return nil, nil
 	}
 	return newResolvedSchemaElementParticle(input, resolved), nil
+}
+
+func (resolver *schemaModelGroupResolver) deferLocalUnsupported(err error) bool {
+	var diagnostic Diagnostic
+	if !errors.As(err, &diagnostic) || diagnostic.Class() != FailureUnsupported {
+		return false
+	}
+	if resolver.deferredUnsupported == nil {
+		resolver.deferredUnsupported = err
+	}
+	return true
 }
 
 func versionDefaultNamedModelGroupSyntaxUnsupported(err error, version XSDVersion) error {

@@ -1,6 +1,9 @@
 package goxsd9
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 type schemaGroupLeaf struct {
 	name         QName
@@ -10,50 +13,77 @@ type schemaGroupLeaf struct {
 	reference    bool
 }
 
-// validateSchemaModelGroupLocalOverlaps keeps newly admitted local declarations
-// out of content models whose declaration consistency or attribution cannot be
-// proved by the bounded group representation.
-func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, groups []schemaModelGroupResult, version XSDVersion) error { //nolint:gocognit // Compare leaves in lexical group order, including referenced groups.
-	hasLocal := make(map[ComponentID]bool)
+// validateSchemaModelGroupLocalOverlaps checks all declaration consistency
+// before the bounded attribution gate, using surviving ordered input terms.
+func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, simpleTypes schemaSimpleTypeResolution, version XSDVersion) error {
+	groups, err := collectSchemaGroupInputLeaves(records, byName, visibleSources, simpleTypes, version, false)
+	if err != nil {
+		return err
+	}
+	if err := validateSchemaGroupElementConsistency(groups, version); err != nil {
+		return err
+	}
+	return validateSchemaGroupAttribution(groups, records, version)
+}
+
+func collectSchemaGroupInputLeaves(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, simpleTypes schemaSimpleTypeResolution, version XSDVersion, tolerateIncomplete bool) ([][]schemaGroupLeaf, error) {
+	groups := make([][]schemaGroupLeaf, len(records))
+	walker := schemaGroupInputWalker{records: records, byName: byName, visibleSources: visibleSources, simpleTypes: simpleTypes, version: version, tolerateIncomplete: tolerateIncomplete}
 	for index, record := range records {
-		if record.modelGroup == nil || !groups[index].present || groups[index].particle == nil {
+		if record.modelGroup == nil {
 			continue
 		}
-		if !schemaGroupParticleHasLocal(groups[index].particle, records, groups, hasLocal) {
-			continue
+		active := make([]bool, len(records))
+		active[index] = true
+		if err := walker.walk(record.modelGroup.particle, record, Loc{}, active, &groups[index]); err != nil {
+			return nil, err
 		}
-		seen := make([]schemaGroupLeaf, 0)
-		seenReferences := make(map[QName]bool)
-		visit := func(leaf schemaGroupLeaf) error {
-			if leaf.reference && seenReferences[leaf.name] {
-				return nil
-			}
-			for _, first := range seen {
-				if err := schemaGroupLeafConflict(first, leaf, records, version); err != nil {
-					return err
+	}
+	return groups, nil
+}
+
+func validateSchemaGroupElementConsistency(groups [][]schemaGroupLeaf, version XSDVersion) error {
+	for _, leaves := range groups {
+		for laterIndex := 1; laterIndex < len(leaves); laterIndex++ {
+			later := leaves[laterIndex]
+			for _, first := range leaves[:laterIndex] {
+				if !first.local && !later.local || first.name != later.name || first.declaredType.IsZero() || later.declaredType.IsZero() || first.declaredType == later.declaredType {
+					continue
 				}
+				return newSchemaGroupElementConsistencyDiagnostic(later, first, version)
 			}
-			seen = append(seen, leaf)
-			if leaf.reference {
-				seenReferences[leaf.name] = true
-			}
-			return nil
-		}
-		if err := walkSchemaGroupLeaves(groups[index].particle, records, groups, Loc{}, hasLocal, make(map[ComponentID]bool), visit); err != nil {
-			return err
 		}
 	}
 	return nil
 }
 
-func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaComponentRecord, version XSDVersion) error {
+func validateSchemaGroupAttribution(groups [][]schemaGroupLeaf, records []schemaComponentRecord, version XSDVersion) error { //nolint:gocognit // Preserve ordered attribution witnesses across groups.
+	for _, leaves := range groups {
+		seen := make([]schemaGroupLeaf, 0, len(leaves))
+		seenReferences := make(map[QName]bool)
+		for _, later := range leaves {
+			if later.reference && seenReferences[later.name] {
+				continue
+			}
+			for _, first := range seen {
+				if err := schemaGroupLeafAttribution(first, later, records, version); err != nil {
+					return err
+				}
+			}
+			seen = append(seen, later)
+			if later.reference {
+				seenReferences[later.name] = true
+			}
+		}
+	}
+	return nil
+}
+
+func schemaGroupLeafAttribution(first, later schemaGroupLeaf, records []schemaComponentRecord, version XSDVersion) error {
 	if !first.local && !later.local {
 		return nil
 	}
 	if first.name == later.name {
-		if !first.declaredType.IsZero() && !later.declaredType.IsZero() && first.declaredType != later.declaredType {
-			return newSchemaGroupElementConsistencyDiagnostic(later, first, version)
-		}
 		return newSchemaGroupOverlapDiagnostic(later, first, version)
 	}
 	if first.local && later.reference && schemaGroupSubstitutionMayMatch(records, later.name, first.name) ||
@@ -63,94 +93,125 @@ func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaCompo
 	return nil
 }
 
-func schemaGroupParticleHasLocal(particle Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, cache map[ComponentID]bool) bool {
-	switch term := particle.(type) {
-	case ElementParticle:
-		return true
-	case ModelGroupReferenceParticle:
-		id := term.TargetID()
-		if present, checked := cache[id]; checked {
-			return present
-		}
-		index := schemaGroupRecordByID(records, id)
-		if index < 0 || !groups[index].present || groups[index].particle == nil {
-			return false
-		}
-		cache[id] = false
-		present := schemaGroupParticleHasLocal(groups[index].particle, records, groups, cache)
-		cache[id] = present
-		return present
-	case ChoiceParticle:
-		return schemaGroupTermsHaveLocal(term.Alternatives(), records, groups, cache)
-	case SequenceParticle:
-		return schemaGroupTermsHaveLocal(term.Particles(), records, groups, cache)
-	}
-	return false
+type schemaGroupInputWalker struct {
+	records            []schemaComponentRecord
+	byName             map[QName][]int
+	visibleSources     map[SourceID][]SourceID
+	simpleTypes        schemaSimpleTypeResolution
+	version            XSDVersion
+	tolerateIncomplete bool
 }
 
-func schemaGroupTermsHaveLocal(terms []Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, cache map[ComponentID]bool) bool {
-	present := false
-	for _, term := range terms {
-		if schemaGroupParticleHasLocal(term, records, groups, cache) {
-			present = true
+func (walker schemaGroupInputWalker) walk(input schemaParticleTermInput, owner schemaComponentRecord, via Loc, active []bool, leaves *[]schemaGroupLeaf) error { //nolint:gocognit,funlen // Ordered input variants retain excluded scalar candidates without publishing them.
+	switch term := input.(type) {
+	case *schemaChoiceParticleInput:
+		if term == nil {
+			return newSchemaBridgeInvariant(owner.loc, "model-group choice input is nil")
 		}
-	}
-	return present
-}
-
-func walkSchemaGroupLeaves(particle Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, via Loc, hasLocal, visitedRefOnly map[ComponentID]bool, visit func(schemaGroupLeaf) error) error { //nolint:gocognit // Each resolved particle variant contributes its ordered leaf projection.
-	switch term := particle.(type) {
-	case ElementParticle:
-		if term.facts == nil {
-			return newSchemaBridgeInvariant(Loc{}, "model-group local element has no facts")
-		}
-		return visit(schemaGroupLeaf{name: term.Name(), declaredType: term.DeclaredType(), loc: schemaGroupLeafLoc(term.Loc(), via), local: true})
-	case ElementReferenceParticle:
-		if term.facts == nil {
-			return newSchemaBridgeInvariant(Loc{}, "model-group element reference has no facts")
-		}
-		index := schemaGroupRecordByID(records, term.TargetID())
-		if index < 0 || records[index].element == nil {
-			return newSchemaBridgeInvariant(term.RefLoc(), "model-group element reference target has no element input")
-		}
-		return visit(schemaGroupLeaf{name: term.Ref(), declaredType: records[index].element.declaredType, loc: schemaGroupLeafLoc(term.RefLoc(), via), reference: true})
-	case ModelGroupReferenceParticle:
-		if term.facts == nil {
-			return newSchemaBridgeInvariant(Loc{}, "model-group reference has no facts")
-		}
-		id := term.TargetID()
-		index := schemaGroupRecordByID(records, id)
-		if index < 0 || !groups[index].present || groups[index].particle == nil {
-			return newSchemaBridgeInvariant(term.RefLoc(), "model-group reference target has no particle")
-		}
-		if !hasLocal[id] && visitedRefOnly[id] {
+		if !term.occurrences.mapsToParticle() {
 			return nil
 		}
-		if !hasLocal[id] {
-			visitedRefOnly[id] = true
+		for _, child := range term.alternatives {
+			if err := walker.walk(child, owner, via, active, leaves); err != nil {
+				return err
+			}
 		}
-		return walkSchemaGroupLeaves(groups[index].particle, records, groups, term.RefLoc(), hasLocal, visitedRefOnly, visit)
-	case ChoiceParticle:
-		if term.facts == nil {
-			return newSchemaBridgeInvariant(Loc{}, "model-group choice has no facts")
+		return nil
+	case *schemaSequenceParticleInput:
+		if term == nil {
+			return newSchemaBridgeInvariant(owner.loc, "model-group sequence input is nil")
 		}
-		return walkSchemaGroupTerms(term.facts.alternatives, records, groups, via, hasLocal, visitedRefOnly, visit)
-	case SequenceParticle:
-		if term.facts == nil {
-			return newSchemaBridgeInvariant(Loc{}, "model-group sequence has no facts")
+		if !term.occurrences.mapsToParticle() {
+			return nil
 		}
-		return walkSchemaGroupTerms(term.facts.particles, records, groups, via, hasLocal, visitedRefOnly, visit)
-	}
-	return newSchemaBridgeInvariant(particle.Loc(), "model-group has an unknown resolved particle")
-}
-
-func walkSchemaGroupTerms(terms []Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, via Loc, hasLocal, visitedRefOnly map[ComponentID]bool, visit func(schemaGroupLeaf) error) error {
-	for _, term := range terms {
-		if err := walkSchemaGroupLeaves(term, records, groups, via, hasLocal, visitedRefOnly, visit); err != nil {
+		for _, child := range term.particles {
+			if err := walker.walk(child, owner, via, active, leaves); err != nil {
+				return err
+			}
+		}
+		return nil
+	case *schemaModelGroupReferenceParticleInput:
+		if term == nil {
+			return newSchemaBridgeInvariant(owner.loc, "model-group reference input is nil")
+		}
+		if !term.occurrences.mapsToParticle() {
+			return nil
+		}
+		index, err := schemaModelGroupReferenceTarget(term, owner, walker.records, walker.byName, walker.visibleSources, walker.version)
+		if err != nil {
+			if walker.incompleteError(err) {
+				return nil
+			}
 			return err
 		}
+		if active[index] {
+			if walker.tolerateIncomplete {
+				return nil
+			}
+			return newSchemaBridgeInvariant(term.reference.loc, "resolved model-group reference still forms a cycle")
+		}
+		active[index] = true
+		target := walker.records[index]
+		err = walker.walk(target.modelGroup.particle, target, term.reference.loc, active, leaves)
+		active[index] = false
+		return err
+	default:
+		element, ok := schemaElementParticleInputValue(input)
+		if !ok {
+			return newSchemaBridgeInvariant(owner.loc, "model-group has an unknown input term")
+		}
+		if !element.occurrences.mapsToParticle() {
+			return nil
+		}
+		if element.reference == nil {
+			if element.typeInput == nil || element.typeInput.inlineSimpleType != nil {
+				if walker.tolerateIncomplete {
+					return nil
+				}
+				return newSchemaBridgeInvariant(element.loc, "surviving model-group local has no resolved type input")
+			}
+			resolved, err := resolveSchemaScalarType(
+				element.typeInput, walker.records, walker.byName, walker.visibleSources,
+				owner.id.Source(), walker.simpleTypes, walker.version,
+				"for named model-group local elements", schemaScalarTypeLocalParticle,
+				true, false, true, true,
+			)
+			if err != nil {
+				var diagnostic Diagnostic
+				if errors.As(err, &diagnostic) && diagnostic.Class() == FailureUnsupported || walker.incompleteError(err) {
+					return nil
+				}
+				return err
+			}
+			*leaves = append(*leaves, schemaGroupLeaf{name: element.name, declaredType: resolved.declaredType, loc: schemaGroupLeafLoc(element.loc, via), local: true})
+			return nil
+		}
+		if walker.tolerateIncomplete {
+			return nil
+		}
+		particle, err := resolveSchemaElementReferenceParticle(element, owner, walker.records, walker.byName, walker.visibleSources, walker.version)
+		if err != nil {
+			return err
+		}
+		reference, ok := particle.(ElementReferenceParticle)
+		if !ok {
+			return newSchemaBridgeInvariant(element.reference.loc, "model-group element reference has no resolved target")
+		}
+		index := schemaGroupRecordByID(walker.records, reference.TargetID())
+		if index < 0 || walker.records[index].element == nil {
+			return newSchemaBridgeInvariant(element.reference.loc, "model-group element reference target has no element input")
+		}
+		*leaves = append(*leaves, schemaGroupLeaf{name: element.reference.name, declaredType: walker.records[index].element.declaredType, loc: schemaGroupLeafLoc(element.reference.loc, via), reference: true})
+		return nil
 	}
-	return nil
+}
+
+func (walker schemaGroupInputWalker) incompleteError(err error) bool {
+	if !walker.tolerateIncomplete {
+		return false
+	}
+	var diagnostic Diagnostic
+	return errors.As(err, &diagnostic) && diagnostic.Class() != FailureInternal
 }
 
 func schemaGroupLeafLoc(declaration, via Loc) Loc {

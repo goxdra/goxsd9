@@ -338,6 +338,78 @@ func TestNamedGroupBooleanDecimalConsistencyAndOmission(t *testing.T) {
 	}
 }
 
+func TestNamedGroupBooleanDecimalConsistencyBeforeUnsupported(t *testing.T) {
+	for _, profile := range nestedGroupChoiceProfiles {
+		for _, test := range []struct {
+			name, terms, declarations, later, first string
+		}{
+			{
+				name:  "attribution before later conflict/direct",
+				terms: `<xs:element name="v" type="xs:boolean"/><xs:element name="v" type="xs:boolean"/><xs:element name="v" type="xs:decimal"/>`,
+				later: `<xs:element name="v" type="xs:decimal"`, first: `<xs:element name="v" type="xs:boolean"`,
+			},
+			{
+				name:  "attribution before later conflict/nested choice",
+				terms: `<xs:element name="v" type="xs:boolean"/><xs:choice><xs:element name="v" type="xs:boolean"/><xs:element name="v" type="xs:decimal"/></xs:choice>`,
+				later: `<xs:element name="v" type="xs:decimal"`, first: `<xs:element name="v" type="xs:boolean"`,
+			},
+			{
+				name:         "attribution before later conflict/group ref",
+				terms:        `<xs:element name="v" type="xs:boolean"/><xs:group ref="g:Same"/><xs:element name="v" type="xs:decimal"/>`,
+				declarations: `<xs:group name="Same"><xs:sequence><xs:element name="v" type="xs:boolean"/></xs:sequence></xs:group>`,
+				later:        `<xs:element name="v" type="xs:decimal"`, first: `<xs:element name="v" type="xs:boolean"`,
+			},
+			{
+				name:         "earlier group attribution before later group conflict",
+				terms:        `<xs:element name="v" type="xs:boolean"/><xs:element name="v" type="xs:boolean"/>`,
+				declarations: `<xs:group name="Later"><xs:sequence><xs:element name="w" type="xs:boolean"/><xs:element name="w" type="xs:decimal"/></xs:sequence></xs:group>`,
+				later:        `<xs:element name="w" type="xs:decimal"`, first: `<xs:element name="w" type="xs:boolean"`,
+			},
+			{
+				name:  "excluded scalar after conflict/direct",
+				terms: `<xs:element name="v" type="xs:boolean"/><xs:element name="v" type="xs:decimal"/><xs:element name="x" type="xs:anyURI"/>`,
+				later: `<xs:element name="v" type="xs:decimal"`, first: `<xs:element name="v" type="xs:boolean"`,
+			},
+			{
+				name:  "excluded scalar after conflict/nested choice",
+				terms: `<xs:element name="v" type="xs:boolean"/><xs:choice><xs:element name="v" type="xs:decimal"/><xs:element name="x" type="xs:anyURI"/></xs:choice>`,
+				later: `<xs:element name="v" type="xs:decimal"`, first: `<xs:element name="v" type="xs:boolean"`,
+			},
+			{
+				name:         "excluded scalar through group ref after conflict",
+				terms:        `<xs:element name="v" type="xs:boolean"/><xs:element name="v" type="xs:decimal"/><xs:group ref="g:Excluded"/>`,
+				declarations: `<xs:group name="Excluded"><xs:sequence><xs:element name="x" type="xs:anyURI"/></xs:sequence></xs:group>`,
+				later:        `<xs:element name="v" type="xs:decimal"`, first: `<xs:element name="v" type="xs:boolean"`,
+			},
+			{
+				name:  "independent conflict after interrupted support window",
+				terms: `<xs:element name="x" type="xs:anyURI"/><xs:element ref="g:Missing"/><xs:element name="v" type="xs:boolean"/><xs:element name="v" type="xs:decimal"/>`,
+				later: `<xs:element name="v" type="xs:decimal"`, first: `<xs:element name="v" type="xs:boolean"`,
+			},
+		} {
+			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
+				root := namedGroupLocalRoot(profile.version, "", test.terms, test.declarations)
+				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+				assertNamedGroupLocalFailure(t, schema, err, diagnosticSchemaGroupElementConsistencyCode, FailureInvalid,
+					namedGroupChoiceLoc(t, root, test.later), []Loc{namedGroupChoiceLoc(t, root, test.first)},
+					schemaGroupElementConsistencySpecRef(profile.factVersion), errSchemaGroupElementConsistency)
+			})
+		}
+		t.Run(profile.name+"/omitted conflict leaves excluded scalar gate", func(t *testing.T) {
+			root := namedGroupLocalRoot(profile.version, "", `<xs:element name="v" type="xs:boolean" minOccurs="0" maxOccurs="0"/><xs:element name="v" type="xs:decimal"/><xs:element name="x" type="xs:anyURI"/>`, "")
+			schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+			assertNamedGroupLocalFailure(t, schema, err, UnsupportedSchemaSyntaxCode, FailureUnsupported,
+				namedGroupChoiceLoc(t, root, `type="xs:anyURI"`), nil, schemaSyntaxSpecRefForVersion(profile.factVersion), nil)
+		})
+		t.Run(profile.name+"/unrelated later reference keeps excluded scalar gate", func(t *testing.T) {
+			root := namedGroupLocalRoot(profile.version, "", `<xs:element name="x" type="xs:anyURI"/><xs:element ref="g:Missing"/>`, "")
+			schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+			assertNamedGroupLocalFailure(t, schema, err, UnsupportedSchemaSyntaxCode, FailureUnsupported,
+				namedGroupChoiceLoc(t, root, `type="xs:anyURI"`), nil, schemaSyntaxSpecRefForVersion(profile.factVersion), nil)
+		})
+	}
+}
+
 func TestNamedGroupBooleanDecimalFacetExitsBeforeZeroOmission(t *testing.T) {
 	for _, profile := range nestedGroupChoiceProfiles {
 		for _, shape := range []string{"direct", "nested choice"} {

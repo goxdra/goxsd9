@@ -2996,6 +2996,7 @@ type schemaModelGroupInput struct {
 }
 
 type schemaModelGroupParticleInput interface {
+	schemaParticleTermInput
 	schemaModelGroupParticleInput()
 }
 
@@ -3509,10 +3510,21 @@ func resolveSchemaBuildResults(
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
-	modelGroups, err := resolveSchemaModelGroups(records, byName, visibleSources, simpleTypes, version)
+	modelGroupResolution, err := resolveSchemaModelGroups(records, byName, visibleSources, simpleTypes, version)
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
+	if modelGroupResolution.interrupted {
+		proofLeaves, proofErr := collectSchemaGroupInputLeaves(records, byName, visibleSources, simpleTypes, version, true)
+		if proofErr != nil {
+			return schemaBuildResolution{}, proofErr
+		}
+		if edcErr := validateSchemaGroupElementConsistency(proofLeaves, version); edcErr != nil {
+			return schemaBuildResolution{}, edcErr
+		}
+		return schemaBuildResolution{}, modelGroupResolution.deferredUnsupported
+	}
+	modelGroups := modelGroupResolution.groups
 	elements, err := resolveSchemaElementTypes(records, byName, visibleSources, simpleTypes, complexTypes, version)
 	if err != nil {
 		return schemaBuildResolution{}, err
@@ -3530,11 +3542,14 @@ func resolveSchemaBuildResults(
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
-	if err := validateSchemaModelGroupLocalOverlaps(records, modelGroups, version); err != nil {
+	if err := validateSchemaModelGroupLocalOverlaps(records, byName, visibleSources, simpleTypes, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
 	if err := validateSchemaModelGroupReferenceChoices(records, modelGroups, elements, version); err != nil {
 		return schemaBuildResolution{}, err
+	}
+	if modelGroupResolution.deferredUnsupported != nil {
+		return schemaBuildResolution{}, modelGroupResolution.deferredUnsupported
 	}
 	return schemaBuildResolution{
 		simpleTypes:  simpleTypes,
