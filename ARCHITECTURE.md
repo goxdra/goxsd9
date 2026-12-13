@@ -4,10 +4,10 @@
 
 ```mermaid
 flowchart LR
-  A["Root byte stream"] --> B["XML and XSD syntax"]
-  B --> C["Document discovery queue"]
-  C --> D["Component declarations and identities"]
-  D --> E["Reference and derivation ordering"]
+  A["Root byte stream"] --> B["XML/XSD syntax"]
+  B --> C["Discovery queue"]
+  C --> D["Declarations and identities"]
+  D --> E["Reference/derivation ordering"]
   E --> F["Constraints and facets"]
   F --> G["Immutable Schema"]
   G --> H["Instance validator"]
@@ -59,8 +59,9 @@ Empty-base anonymous extensions admit ref-only choice, nested group/element-ref 
 Broader nesting/direct groups/wildcards/locals/nested attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.
 Valid inline-simple/untyped `0/0` omits; broader nesting/wildcard/`all` reject. Cycles XSD3062; consumers reject at group `RefLoc`.
-Named direct `all`: ordered locals/refs, bounds/`Loc`s; 1.0 maxima≤1,
-1.1 repeats/outer `0/0`; anonymous members/consumers reject.
+Named complex direct `all`: ordered locals/refs/`Loc`s/bounds; 1.0 max≤1,
+1.1 repeats/outer `0/0`; built-in/facet-free named language/anyURI locals query;
+inline owners/anonymous members/consumers reject.
 Models→ordered uses→base; `0/0`/prohibited omit; chameleons adopt; 1.1 `targetNamespace` matches.
 Compatibility/Strict11 omit false/0 local `inheritable` after owner checks; Strict10/true/1/refs reject.
 Direct-sequence: empty bases. Named grouped extensions: use-free

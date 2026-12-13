@@ -5516,10 +5516,15 @@ type schemaScalarTypeScope uint8
 const (
 	schemaScalarTypeGlobalElement schemaScalarTypeScope = iota + 1
 	schemaScalarTypeLocalParticle
+	schemaScalarTypeLocalDirectAll
 )
 
+func (scope schemaScalarTypeScope) isLocalParticle() bool {
+	return scope == schemaScalarTypeLocalParticle || scope == schemaScalarTypeLocalDirectAll
+}
+
 func (scope schemaScalarTypeScope) allowsBoolean() bool {
-	return scope == schemaScalarTypeGlobalElement || scope == schemaScalarTypeLocalParticle
+	return scope == schemaScalarTypeGlobalElement || scope.isLocalParticle()
 }
 
 func resolveSchemaElementTypes(
@@ -6316,7 +6321,7 @@ func resolveSchemaScalarType(
 	}
 	candidate := typeCandidates[0]
 	if records[candidate].kind == ComponentKindComplexTypeDefinition {
-		if scope == schemaScalarTypeLocalParticle && records[candidate].complexType != nil {
+		if scope.isLocalParticle() && records[candidate].complexType != nil {
 			if _, ok := records[candidate].complexType.body.(*schemaComplexTypeSimpleContentBodyInput); ok {
 				return resolvedSchemaElementTypeResult(input, records[candidate].id, true), nil
 			}
@@ -6338,7 +6343,7 @@ func resolveSchemaScalarType(
 		if !allowPrecisionVariety || !schemaPrecisionDecimalListOrUnion(simpleTypes.results[candidate]) {
 			return schemaElementTypeResult{}, varietyErr
 		}
-		if scope == schemaScalarTypeLocalParticle {
+		if scope.isLocalParticle() {
 			containsQName, err := schemaSimpleTypeResultContainsQName(simpleTypes.results[candidate], simpleTypes)
 			if err != nil {
 				return schemaElementTypeResult{}, err
@@ -6546,6 +6551,9 @@ func builtinStringSchemaScalarTypeAllowedInScope(local string, scope schemaScala
 	if local == "normalizedString" {
 		return allowDirectNamedComplexNormalizedString
 	}
+	if local == "language" || local == "anyURI" {
+		return scope == schemaScalarTypeLocalDirectAll
+	}
 	return local == "string" || local == "token" || local == "NMTOKEN"
 }
 
@@ -6586,7 +6594,7 @@ func builtinSchemaElementTypeReference(input *schemaElementInput, version XSDVer
 }
 
 func rejectUnsupportedLocalScalarType(input *schemaElementInput, simpleType schemaSimpleTypeResult, version XSDVersion, complexTargetSuffix string, scope schemaScalarTypeScope, allowPrecisionDecimal, allowDirectNamedComplexPositiveOrNonPositiveInteger, allowDirectNamedComplexNormalizedString bool) error {
-	if scope != schemaScalarTypeLocalParticle {
+	if !scope.isLocalParticle() {
 		return nil
 	}
 	if input.inlineSimpleType != nil && (simpleType.atomicKind == schemaSimpleTypeAtomicString || simpleType.atomicKind == schemaSimpleTypeAtomicToken || simpleType.atomicKind == schemaSimpleTypeAtomicNMTOKEN || simpleType.atomicKind == schemaSimpleTypeAtomicPrecisionDecimal) {
@@ -6600,9 +6608,9 @@ func rejectUnsupportedLocalScalarType(input *schemaElementInput, simpleType sche
 			return nil
 		}
 		return unsupportedLocalSchemaScalarType(input, version, complexTargetSuffix)
-	case schemaSimpleTypeAtomicLanguage,
-		schemaSimpleTypeAtomicNCName,
-		schemaSimpleTypeAtomicAnyURI,
+	case schemaSimpleTypeAtomicLanguage, schemaSimpleTypeAtomicAnyURI:
+		return rejectUnsupportedDirectAllAtomicLanguageAnyURI(input, simpleType, scope, version, complexTargetSuffix)
+	case schemaSimpleTypeAtomicNCName,
 		schemaSimpleTypeAtomicID,
 		schemaSimpleTypeAtomicQName:
 		return unsupportedLocalSchemaScalarType(input, version, complexTargetSuffix)
@@ -6632,6 +6640,17 @@ func rejectUnsupportedLocalScalarType(input *schemaElementInput, simpleType sche
 		return nil
 	}
 	return unsupportedSequencePrecisionDecimal(input, version)
+}
+
+func rejectUnsupportedDirectAllAtomicLanguageAnyURI(input *schemaElementInput, simpleType schemaSimpleTypeResult, scope schemaScalarTypeScope, version XSDVersion, context string) error {
+	if input.inlineSimpleType != nil || scope != schemaScalarTypeLocalDirectAll || simpleType.variety != SimpleTypeVarietyAtomicRestriction {
+		return unsupportedLocalSchemaScalarType(input, version, context)
+	}
+	_, ok := simpleType.facets.(schemaAtomicFacetVariant)
+	if !ok {
+		return unsupportedLocalSchemaScalarType(input, version, context)
+	}
+	return nil
 }
 
 func unsupportedLocalSchemaScalarType(input *schemaElementInput, version XSDVersion, complexTargetSuffix string) Diagnostic {
@@ -10142,7 +10161,7 @@ func resolveSchemaAllParticle(
 			if memberInput.typeInput != nil {
 				loc = memberInput.typeInput.typeLoc
 			}
-			diagnostic := newSchemaSyntaxUnsupportedForVersion(loc, "all member type is anonymous or outside supported integer, decimal, boolean, string, normalizedString, token, NMTOKEN, negativeInteger, positiveInteger, nonPositiveInteger, nonNegativeInteger, long, int, short, byte, and unsignedLong scalars", version)
+			diagnostic := newSchemaSyntaxUnsupportedForVersion(loc, "all member type is anonymous or outside supported integer, decimal, boolean, string, normalizedString, token, NMTOKEN, language, anyURI, negativeInteger, positiveInteger, nonPositiveInteger, nonNegativeInteger, long, int, short, byte, and unsignedLong scalars", version)
 			diagnostic.specRef = schemaAllLimitedSpecRef(version)
 			diagnostic.cause = errSchemaAllMemberScalar
 			return nil, diagnostic
@@ -10181,6 +10200,12 @@ func schemaAllScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 		return reference.kind == SimpleTypeReferenceBuiltin || reference.kind == SimpleTypeReferenceNamed
 	case schemaSimpleTypeAtomicNMTOKEN:
 		return reference.kind == SimpleTypeReferenceBuiltin || reference.kind == SimpleTypeReferenceNamed
+	case schemaSimpleTypeAtomicLanguage, schemaSimpleTypeAtomicAnyURI:
+		if reference.kind != SimpleTypeReferenceBuiltin && reference.kind != SimpleTypeReferenceNamed {
+			return false
+		}
+		_, ok := reference.facets.(schemaAtomicFacetVariant)
+		return ok
 	case schemaSimpleTypeAtomicNegativeInteger:
 		return reference.kind == SimpleTypeReferenceBuiltin || reference.kind == SimpleTypeReferenceNamed
 	case schemaSimpleTypeAtomicPositiveInteger, schemaSimpleTypeAtomicNonPositiveInteger:
@@ -10190,8 +10215,7 @@ func schemaAllScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 	case schemaSimpleTypeAtomicLong, schemaSimpleTypeAtomicInt, schemaSimpleTypeAtomicShort, schemaSimpleTypeAtomicByte, schemaSimpleTypeAtomicUnsignedLong:
 		return reference.kind == SimpleTypeReferenceBuiltin || reference.kind == SimpleTypeReferenceNamed
 	case schemaSimpleTypeAtomicPrecisionDecimal,
-		schemaSimpleTypeAtomicLanguage, schemaSimpleTypeAtomicNCName,
-		schemaSimpleTypeAtomicAnyURI, schemaSimpleTypeAtomicID,
+		schemaSimpleTypeAtomicNCName, schemaSimpleTypeAtomicID,
 		schemaSimpleTypeAtomicQName:
 		return false
 	}
@@ -10424,7 +10448,7 @@ func resolveSchemaElementParticle(
 		simpleTypes,
 		version,
 		"for local "+model+" elements",
-		schemaScalarTypeLocalParticle,
+		schemaLocalParticleScope(owner, model),
 		model != "sequence" || !schemaComplexTypeIsExtension(owner),
 		model == "sequence" && !schemaComplexTypeIsExtension(owner),
 		schemaDirectNamedComplexPositiveOrNonPositiveInteger(owner, model, input.typeInput),
@@ -10477,6 +10501,20 @@ func schemaDirectNamedComplexNormalizedString(owner schemaComponentRecord, model
 	}
 	_, direct := owner.complexType.body.(*schemaComplexTypeDirectBodyInput)
 	return direct
+}
+
+func schemaLocalParticleScope(owner schemaComponentRecord, model string) schemaScalarTypeScope {
+	if model != "all" || owner.complexType == nil {
+		return schemaScalarTypeLocalParticle
+	}
+	body, ok := owner.complexType.body.(*schemaComplexTypeDirectBodyInput)
+	if !ok || body == nil {
+		return schemaScalarTypeLocalParticle
+	}
+	if _, ok := body.particle.(*schemaAllParticleInput); !ok {
+		return schemaScalarTypeLocalParticle
+	}
+	return schemaScalarTypeLocalDirectAll
 }
 
 func schemaComplexTypeIsExtension(owner schemaComponentRecord) bool {

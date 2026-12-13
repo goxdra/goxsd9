@@ -169,14 +169,16 @@
 // AllParticle member view of local integer/decimal/Boolean declarations,
 // built-in/named effective string/normalizedString/token/NMTOKEN/negativeInteger/
 // positiveInteger/nonPositiveInteger/nonNegativeInteger/long/int/short/byte/unsignedLong
-// declarations, and element references. Member order is lexical
+// declarations, built-in/facet-free named effective language/anyURI locals,
+// and element references. Member order is lexical
 // for queries; matching remains unsupported. XSD 1.0 limits outer and member occurrences; XSD 1.1 permits
 // exact general member bounds. Resolved 0/0 terms omit after their gates;
 // named effective unsignedLong bound/enumeration facets require digits-only
 // lexical forms under Strict10, including when their members would omit.
+// Type identities, reference and base locations, and exact occurrences persist;
 // inline complex members reject even at 0/0. Surviving duplicate names,
 // anonymous simple types, excluded member shapes, and other scalar types
-// return located diagnostics and no Schema.
+// return located diagnostics and no Schema. Other local owners remain gated.
 // ValidateInstance rejects modeled all
 // particles; GenerateGo returns nil output with an unsupported diagnostic.
 // In supported direct choices, direct sequences, and bounded
