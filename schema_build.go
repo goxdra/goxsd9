@@ -9814,7 +9814,7 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		return nil, err
 	}
 	if !namedModelGroupLocalTypeAllowed(resolved) {
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic integer/string/token families", resolver.version)
+		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic integer/string/token and facet-free language/anyURI families", resolver.version)
 	}
 	if !input.occurrences.mapsToParticle() {
 		return nil, nil
