@@ -237,8 +237,10 @@
 // Token/NMTOKEN current-state matrix: explicitly typed built-in or supported
 // named local particles in direct choices, sequences, and bounded
 // extensions are modeled and queryable. Named-group sequences and their one
-// nested choice query built-in/named effective token/NMTOKEN locals with copied
-// facts; owning group refs reject both consumers at RefLoc. Direct xs:all models
+// nested choice query built-in/named effective token/NMTOKEN locals. The same
+// positions query built-in or facet-free named effective atomic language/anyURI
+// locals with copied facts; owning group refs reject both consumers at RefLoc.
+// Direct xs:all models
 // built-in/named effective token/NMTOKEN locals; inline token/NMTOKEN locals remain excluded there,
 // and both consumers reject xs:all. Only non-extension default-occurrence
 // homogeneous direct choices made entirely of local token or NMTOKEN
@@ -567,13 +569,16 @@
 // nesting, other owners, and attributes combined with these forms reject.
 // Validation and generation reject the admitted extension.
 // Named sequences and their one nested choice retain explicitly typed built-in
-// or named atomic integer/string/token local elements with copied type facts,
-// QName, source location, and exact bounds. Chameleon unprefixed named type
+// or named atomic integer/string/token locals and built-in or facet-free named
+// effective atomic language/anyURI locals, with copied type facts, QName,
+// source location, and exact bounds. Chameleon unprefixed named type
 // references adopt the effective namespace; standalone documents retain no
 // namespace. Differing types for one expanded name fail; unresolved attribution
-// is explicitly unsupported. Valid inline
-// simple and untyped 0/0 leaves omit after checks. Inline resolver errors,
-// including unsupported members, block omission. Deeper anonymous
+// is explicitly unsupported. Named type dependencies resolve before 0/0
+// omission. Valid inline simple and untyped 0/0 leaves omit after checks.
+// Inline resolver errors, including unsupported members, block omission.
+// Inline language/anyURI locals and list/union varieties remain unsupported.
+// Both consumers reject owning group refs at RefLoc. Deeper anonymous
 // compositors, nonzero inline/untyped locals, and broader model-group
 // references remain unsupported.
 // Direct/indirect named-group cycles fail schema admission with invalid XSD3062

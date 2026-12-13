@@ -15,16 +15,17 @@ precisionDecimal lists/unions. Compatibility/Strict11 validate ordered
 precisionDecimal sequences of typed locals/global refs; `xsi:schemaLocation`
 never resolves. `GenerateGo(schema, packageName)` emits `xs:byte`/`xs:long`/`xs:int`/`xs:unsignedLong`:
 built-ins: `StrictInteger`; named: generated types.
-Selected local precisionDecimal attributes validate; `GenerateGo` rejects uses.
-Untyped global elements expose abstract/nillable facts/`Loc`s; consumers reject. Named empty/choice/sequence/all/direct-group/grouped/sequence-extension complex owners query facet-free `xs:ID`; supported global-inline grouped/direct-sequence extensions query selected non-ID atomic local uses; consumers reject. `block=""` overrides blockDefault with `Loc`. Compatibility/Strict11 omit false/0 `inheritable` for named empty/all/choice/sequence/group or grouped/direct-sequence-extension locals, selected name-bearing non-ID global-inline grouped/direct-sequence-extension locals, and untyped global attributes (no view; refs reject).
+Selected local precisionDecimal attributes validate; `GenerateGo` rejects.
+Untyped globals expose abstract/nillable; consumers reject. Named empty/choice/sequence/all/direct-group/grouped/sequence-extension complex owners query facet-free `xs:ID`; supported global-inline grouped/direct-sequence extensions query selected non-ID atomic local uses; consumers reject. `block=""` overrides blockDefault with `Loc`. Compatibility/Strict11 omit false/0 `inheritable` for named empty/all/choice/sequence/group or grouped/direct-sequence-extension locals, selected name-bearing non-ID global-inline grouped/direct-sequence-extension locals, and untyped global attributes (no view; refs reject).
 [contract](doc.go), [architecture](ARCHITECTURE.md#schema-model), [occurrences](docs/decisions/0007-particle-occurrence.md).
 
-Empty-base anonymous extensions query ref-only choices plus nested group-ref/element-ref sequences. Bounds/order/`Loc`s/wildcards persist; deeper nesting/attributes reject.
-Anonymous empty-base ref-sequences query built-in `xs:token`/`xs:anyURI`; consumers reject.
-Named/global-inline wildcard-only restrictions query ##any/##other/positive-set subsets of empty/use-free named bases; consumers reject.
-Named-group sequences/nested choices: atomic integer/string/token; consumers reject.
-Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
-named-complex direct choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
+Empty-base anonymous extensions: ref-only choices/nested group/element-ref sequences; bounds/order/`Loc`s/wildcards persist; deeper forms reject.
+Empty-base ref-sequences query built-in `xs:token`/`xs:anyURI`; consumers reject.
+Named/global-inline wildcard-only restrictions: ##any/##other/positive-set over empty/use-free named bases; consumers reject.
+Named-group direct sequence/one nested choice: integer/string/token; built-in or facet-free named
+effective atomic language/anyURI locals; both consumers reject.
+Named-complex choices/sequences: built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
+direct named-complex choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
 `GenerateGo` supports non-extension default-occurrence direct-choice refs to eligible
 typed Boolean/integer/decimal globals and ordered default-occurrence direct-sequence
 refs to eligible typed integer/decimal globals; others reject.
