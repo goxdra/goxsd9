@@ -50,7 +50,7 @@ wildcards, richer bodies, consumers are unsupported.
 Grouped/sequence IDs persist; ID/list/union and nested `inheritable` excluded.
 SimpleContent: base/type/use `Loc`s, nil particle; dependencies before owner gates. Boolean/string/integer/decimal, policy-gated `precisionDecimal`.
 Attribute-free named simpleContent queries facet-free language/anyURI; restrictions/consumers reject.
-Selected direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; other extensions query-only.
+Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; remaining extensions query-only.
 Syntax/policy/occurrences precede mapping; refs precede omission.
 Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
 Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
@@ -107,7 +107,7 @@ Local lists use precisionDecimal; unions pair precisionDecimal/negativeInteger.
 Named grouped extensions query optional local `final` through structurally
 matched named `xs:simpleDerivationSet`; its union/list values and consumers reject.
 Facet-free `QName` refs, global attributes, and local uses on named
-empty/direct-choice/direct-sequence/direct-all/direct-group/direct-sequence-extension owners query. Other local forms and consumers reject.
+empty/direct-choice/direct-sequence/direct-all/direct-group/grouped-extension/direct-sequence-extension owners query. Grouped owners require empty/use-free bases; other local forms and consumers reject.
 
 ## Datatypes
 
@@ -151,5 +151,5 @@ Nonzero inline `nonNegativeInteger` has no schema; valid `0/0` terms omit.
 
 ## Conformance
 
-Pinned W3C artifacts classify pass/conformance/unsupported/resolution/internal
-outcomes; tooling checks XSD 1.0 envelope/DTD order separately.
+W3C artifacts classify pass/conformance/unsupported/resolution/internal
+outcomes; XSD 1.0 envelope/DTD order checked.

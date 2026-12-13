@@ -82,9 +82,6 @@ atomic type boundary. Explicit `true/1` and `inheritable` on a
 attribute. Malformed Boolean values remain invalid. The [package contract](../../doc.go)
 states other owner and consumer limits.
 
-Construction resolves the opaque group particle, ordered local uses, then the
-named base. No consumer model is introduced by the composition.
-
 The group may be `0/0`, subject to target validation and the normalization
 above. A syntactically absent group is not silently inferred for this boundary.
 For G0, the base remains a named completed empty-content base with only representable
@@ -118,8 +115,9 @@ remain unsupported.
 Named grouped owners admit built-in and named facet-free effective atomic
 `xs:language` and `xs:anyURI` uses, including named restriction chains;
 inline varieties, references, values, and consumers remain outside
-that admission. `xs:QName` remains outside grouped-extension local attribute
-admission. Named grouped owners admit built-in and named effective atomic
+that admission. Named G0 owners also query facet-free built-in/named effective
+atomic `xs:QName` uses; G1, anonymous, inline, ref, value, facet, and consumer
+forms reject. Named grouped owners admit built-in and named effective atomic
 `xs:NCName` declarations with copied enumeration facts. Built-in and named
 `xs:normalizedString` declarations retain effective whitespace and enumeration
 facts on the same named owners; inline, reference, value, and consumer forms

@@ -40,9 +40,10 @@
 // precisionDecimal unions; applicable 0/0 forms omit after
 // reference, facet, and policy gates. All QName facets reject at schema admission.
 // Direct name-bearing local attributes of named empty, direct-choice,
-// direct-sequence, direct-all, direct-group, and direct-sequence-extension
+// direct-sequence, direct-all, direct-group, grouped-extension, and direct-sequence-extension
 // complex owners admit built-in or facet-free
-// named effective QName types for queries. Inline, referenced, valued, and broader-owner uses
+// named effective QName types for queries. Grouped owners require a supported
+// empty/use-free base. Inline, referenced, valued, and broader-owner uses
 // reject; validation and generation reject admitted uses.
 // Individual default/fixed values on QName-typed global declarations are
 // unsupported; simultaneous values or either on an element ref are invalid at
@@ -416,8 +417,9 @@
 // extension, or direct-sequence extension bodies admit built-in or facet-free
 // named effective xs:ID local uses for queries.
 // Named empty, direct-choice, direct-sequence, direct-all, direct-group, and
-// direct-sequence-extension owners also admit built-in
-// and facet-free named effective xs:QName local uses for queries.
+// direct-sequence-extension owners, plus named G0 grouped extensions over
+// supported empty/use-free bases, admit built-in and facet-free named effective
+// xs:QName local uses for queries.
 // Named empty, direct choice, direct sequence, and direct all owners admit
 // built-in and facet-free named effective xs:language and xs:anyURI local
 // declarations. Named direct-sequence extensions over supported use-free empty

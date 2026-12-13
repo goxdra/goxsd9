@@ -7,7 +7,7 @@ Parses XSD into immutable components or diagnostics.
 `NewResolvedSource`/`ParseSchema`/`Resolver` resolve XSD 1.0/1.1 graphs.
 `ParseSchemaWithPolicy` selects policy.
 Admitted typed globals retain authored identity constraints; consumers reject.
-Named complex and extension shapes query selected atomic scalars; attribute-free named simpleContent queries selected strings. Exact owner/base limits and exclusions: [contract](doc.go).
+Named complex/extension shapes query selected atomic scalars; attribute-free named simpleContent queries selected strings. Owner/base limits: [contract](doc.go).
 
 `ValidateInstance(schema, sourceID, reader)` checks instances with
 built-in/named `xs:short`, `xs:int`, `xs:long`, `xs:unsignedLong`, and bounded
@@ -16,7 +16,7 @@ precisionDecimal sequences of typed locals/global refs; `xsi:schemaLocation`
 never resolves. `GenerateGo(schema, packageName)` emits `xs:byte`/`xs:long`/`xs:int`/`xs:unsignedLong`:
 built-ins: `StrictInteger`; named: generated types.
 Selected local precisionDecimal attributes validate; `GenerateGo` rejects uses.
-Untyped global elements expose abstract/nillable facts/`Loc`s without an authored type; consumers reject. Named empty/choice/sequence/all/direct-group/grouped/sequence-extension complex owners query facet-free `xs:ID`; supported global-inline grouped/direct-sequence extensions query selected non-ID atomic local uses; consumers reject. `block=""` overrides blockDefault with `Loc`. Compatibility/Strict11 omit false/0 `inheritable` for named empty/all/choice/sequence/group or grouped/direct-sequence-extension locals, selected name-bearing non-ID global-inline grouped/direct-sequence-extension locals, and untyped global attributes (no view; refs reject).
+Untyped global elements expose abstract/nillable facts/`Loc`s; consumers reject. Named empty/choice/sequence/all/direct-group/grouped/sequence-extension complex owners query facet-free `xs:ID`; supported global-inline grouped/direct-sequence extensions query selected non-ID atomic local uses; consumers reject. `block=""` overrides blockDefault with `Loc`. Compatibility/Strict11 omit false/0 `inheritable` for named empty/all/choice/sequence/group or grouped/direct-sequence-extension locals, selected name-bearing non-ID global-inline grouped/direct-sequence-extension locals, and untyped global attributes (no view; refs reject).
 [contract](doc.go), [architecture](ARCHITECTURE.md#schema-model), [occurrences](docs/decisions/0007-particle-occurrence.md).
 
 Empty-base anonymous extensions query ref-only choices plus nested group-ref/element-ref sequences. Bounds/order/`Loc`s/wildcards persist; deeper nesting/attributes reject.
@@ -27,11 +27,10 @@ Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:no
 named-complex direct choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
 `GenerateGo` supports non-extension default-occurrence direct-choice refs to eligible
 typed Boolean/integer/decimal globals and ordered default-occurrence direct-sequence
-refs to eligible typed integer/decimal globals; other targets reject.
+refs to eligible typed integer/decimal globals; others reject.
 Named choice/sequence and empty-base direct-sequence/grouped extensions query
 built-in/named short/int/byte/unsignedLong attributes; consumers reject.
-Named empty/direct-choice/direct-sequence/direct-all/direct-group/direct-sequence-extension owners query facet-free built-in/named
-QName local attributes; consumers reject.
+Named empty/direct-choice/direct-sequence/direct-all/direct-group/direct-sequence-extension owners and named G0 grouped extensions over supported empty/use-free bases query built-in/named facet-free QName local attributes; consumers reject.
 Direct named-complex `xs:all` retains ordered built-in/named effective
 integer/decimal/Boolean/token/NMTOKEN/negativeInteger/long/int/short/byte/unsignedLong,
 built-in string, built-in/named normalizedString/positiveInteger/nonPositiveInteger/nonNegativeInteger, refs with exact bounds; consumers reject.

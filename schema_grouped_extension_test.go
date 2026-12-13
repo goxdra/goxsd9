@@ -559,14 +559,6 @@ func TestGroupedExtensionTargetAndUnsupportedBoundaries(t *testing.T) {
 			marker: `base="t:Fields"`,
 		},
 		{
-			name:   "excluded local attribute type",
-			root:   groupedExtensionSchema("1.1", "", `<xs:attribute name="flag" type="xs:QName"/>`),
-			class:  FailureUnsupported,
-			code:   UnsupportedSchemaSyntaxCode,
-			cause:  ErrUnsupported,
-			marker: `type="xs:QName"`,
-		},
-		{
 			name:   "nonempty named base",
 			root:   strings.Replace(base, `<xs:complexType name="Base"/>`, `<xs:complexType name="Base"><xs:sequence><xs:element ref="t:root"/></xs:sequence></xs:complexType>`, 1),
 			class:  FailureUnsupported,
