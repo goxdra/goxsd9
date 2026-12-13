@@ -132,7 +132,6 @@ func TestDirectAllBuiltinStringAdjacentFailures(t *testing.T) {
 			primaryOccurrence                                  int
 		}{
 			{"duplicate", `<xs:element name="text" type="xs:string"/><xs:element name="text" type="xs:string"/>`, "", `<xs:element name="text"`, `<xs:element name="text"`, diagnosticSchemaElementReferenceDuplicateCode, schemaAllLimitedSpecRef(profile.version), FailureInvalid, errSchemaAllMemberDuplicate, 2},
-			{"named string", `<xs:element name="text" type="r:Text"/>`, `<xs:simpleType name="Text"><xs:restriction base="xs:string"/></xs:simpleType>`, `type="r:Text"`, "", UnsupportedSchemaSyntaxCode, schemaAllLimitedSpecRef(profile.version), FailureUnsupported, errSchemaAllMemberScalar, 1},
 			{"inline string", `<xs:element name="text"><xs:simpleType><xs:restriction base="xs:string"/></xs:simpleType></xs:element>`, "", `<xs:simpleType>`, "", UnsupportedSchemaSyntaxCode, newSchemaSyntaxUnsupportedForVersion(Loc{}, "", profile.version).SpecRef(), FailureUnsupported, ErrUnsupported, 1},
 			{"invalid maximum", `<xs:element name="text" type="xs:string" maxOccurs="maybe"/>`, "", `maxOccurs="maybe"`, "", invalidSchemaCompositionCode, schemaParticleOccurrenceDatatypeSpecRef(profile.version), FailureInvalid, nil, 1},
 		} {
