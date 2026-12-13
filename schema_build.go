@@ -10142,7 +10142,7 @@ func resolveSchemaAllParticle(
 			if memberInput.typeInput != nil {
 				loc = memberInput.typeInput.typeLoc
 			}
-			diagnostic := newSchemaSyntaxUnsupportedForVersion(loc, "all member type is anonymous or outside supported integer, decimal, boolean, built-in string, and built-in/named normalizedString/token/NMTOKEN/negativeInteger/positiveInteger/nonPositiveInteger/nonNegativeInteger/long/int/short/byte/unsignedLong scalars", version)
+			diagnostic := newSchemaSyntaxUnsupportedForVersion(loc, "all member type is anonymous or outside supported integer, decimal, boolean, string, normalizedString, token, NMTOKEN, negativeInteger, positiveInteger, nonPositiveInteger, nonNegativeInteger, long, int, short, byte, and unsignedLong scalars", version)
 			diagnostic.specRef = schemaAllLimitedSpecRef(version)
 			diagnostic.cause = errSchemaAllMemberScalar
 			return nil, diagnostic
@@ -10171,7 +10171,7 @@ func schemaAllScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 	}
 	switch reference.atomicKind {
 	case schemaSimpleTypeAtomicString:
-		return reference.kind == SimpleTypeReferenceBuiltin
+		return reference.kind == SimpleTypeReferenceBuiltin || reference.kind == SimpleTypeReferenceNamed
 	case schemaSimpleTypeAtomicInteger, schemaSimpleTypeAtomicDecimal:
 		return true
 	case schemaSimpleTypeAtomicUnknown:

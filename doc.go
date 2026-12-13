@@ -167,7 +167,7 @@
 // forms use the admission-then-absence rule under every policy.
 // A direct xs:all on a named complex type retains one immutable ordered
 // AllParticle member view of local integer/decimal/Boolean declarations,
-// built-in string and built-in/named effective normalizedString/token/NMTOKEN/negativeInteger/
+// built-in/named effective string/normalizedString/token/NMTOKEN/negativeInteger/
 // positiveInteger/nonPositiveInteger/nonNegativeInteger/long/int/short/byte/unsignedLong
 // declarations, and element references. Member order is lexical
 // for queries; matching remains unsupported. XSD 1.0 limits outer and member occurrences; XSD 1.1 permits

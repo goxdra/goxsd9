@@ -213,7 +213,6 @@ func TestDirectAllScalarGateAndReferenceTargetSeparation(t *testing.T) {
 		extra   string
 		primary string
 	}{
-		{"named string", `<xs:all><xs:element name="v" type="r:Text"/></xs:all>`, `<xs:simpleType name="Text"><xs:restriction base="xs:string"/></xs:simpleType>`, `type="r:Text"`},
 		{"inline string", `<xs:all><xs:element name="v"><xs:simpleType><xs:restriction base="xs:string"/></xs:simpleType></xs:element></xs:all>`, "", `<xs:simpleType>`},
 		{"inline integer", `<xs:all><xs:element name="v"><xs:simpleType><xs:restriction base="xs:integer"/></xs:simpleType></xs:element></xs:all>`, "", `<xs:simpleType>`},
 		{"inline decimal", `<xs:all><xs:element name="v"><xs:simpleType><xs:restriction base="xs:decimal"/></xs:simpleType></xs:element></xs:all>`, "", `<xs:simpleType>`},

@@ -142,7 +142,6 @@ func TestDirectAllNonNegativeIntegerExclusionsAndFailures(t *testing.T) {
 			cause                                    error
 			related                                  []string
 		}{
-			{"named excluded", `<xs:element name="v" type="r:Named"/>`, `<xs:simpleType name="Named"><xs:restriction base="xs:string"/></xs:simpleType>`, `type="r:Named"`, UnsupportedSchemaSyntaxCode, schemaAllLimitedSpecRef(profile.version), errSchemaAllMemberScalar, nil},
 			{"inline", `<xs:element name="v"><xs:simpleType><xs:restriction base="xs:nonNegativeInteger"/></xs:simpleType></xs:element>`, "", `<xs:simpleType>`, UnsupportedSchemaSyntaxCode, newSchemaSyntaxUnsupportedForVersion(Loc{}, "", profile.version).SpecRef(), ErrUnsupported, nil},
 			{"bad lexical", `<xs:element name="v" type="xs:nonNegativeInteger" maxOccurs="maybe"/>`, "", `maxOccurs="maybe"`, invalidSchemaCompositionCode, schemaParticleOccurrenceDatatypeSpecRef(profile.version), nil, nil},
 			{"bad range", `<xs:element name="v" type="xs:nonNegativeInteger" minOccurs="2" maxOccurs="1"/>`, "", `<xs:element name="v"`, invalidSchemaCompositionCode, schemaParticleCorrectSpecRef(profile.version), errParticleOccurrenceMinimumExceedsMaximum, []string{`minOccurs="2"`, `maxOccurs="1"`}},

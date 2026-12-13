@@ -287,14 +287,5 @@ func TestDirectAllNamedNMTOKENZeroAndFacetGates(t *testing.T) {
 				}
 			})
 		}
-		t.Run(string(profile.policy)+"/named string remains excluded", func(t *testing.T) {
-			root := allParticleTestRoot(`<xs:all><xs:element name="v" type="r:Named"/></xs:all>`, `<xs:simpleType name="Named"><xs:restriction base="xs:string"/></xs:simpleType>`)
-			schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
-			assertZeroSchema(t, schema)
-			diagnostic := requireDiagnostic(t, err)
-			if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Loc() != allParticleTestTokenLoc(t, "root.xsd", root, `type="r:Named"`, 1) || diagnostic.SpecRef() != schemaAllLimitedSpecRef(profile.version) || !errors.Is(err, errSchemaAllMemberScalar) {
-				t.Fatalf("named string diagnostic = %s, cause %v", diagnostic, err)
-			}
-		})
 	}
 }
