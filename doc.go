@@ -193,6 +193,10 @@
 // Direct named-complex choices and sequences admit built-in and named effective
 // positiveInteger and nonPositiveInteger locals as query-only particles with exact
 // inherited or narrowed bounds.
+// Named direct-all owners also expose built-in and facet-free named effective
+// xs:language and xs:anyURI local elements as ordered query-only particles.
+// Type identities, reference and base locations, and exact occurrences persist;
+// inline simple types and other local element owners remain gated.
 // Anonymous positiveInteger/nonPositiveInteger derivatives, and inline/anonymous
 // long/int/short/byte/unsignedLong/nonNegativeInteger are excluded when mapped non-0/0: ParseSchema returns a located
 // FeatureSchemaSyntax/FailureUnsupported/UnsupportedSchemaSyntaxCode/ErrUnsupported
