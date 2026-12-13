@@ -3514,7 +3514,7 @@ func resolveSchemaBuildResults(
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
-	if excludedErr := validateSchemaExcludedGroupReferences(records, byName, visibleSources, version, true); excludedErr != nil {
+	if excludedErr := preflightSchemaExcludedGroupReferences(records, byName, visibleSources, version); excludedErr != nil {
 		return schemaBuildResolution{}, excludedErr
 	}
 	attributes, err := resolveSchemaAttributeTypes(records, simpleTypes, version)
@@ -3545,10 +3545,13 @@ func resolveSchemaBuildResults(
 	if err := validateSchemaNamedAllMembers(records, byName, visibleSources, elements, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
-	if err := validateSchemaExcludedGroupReferences(records, byName, visibleSources, version, false); err != nil {
+	if err := validateSchemaNamedAllPlacements(records, byName, visibleSources, version, true); err != nil {
 		return schemaBuildResolution{}, err
 	}
-	if err := validateSchemaNamedAllPlacements(records, byName, visibleSources, version); err != nil {
+	if err := selectSchemaExcludedGroupReference(records, byName, visibleSources, complexTypes, version); err != nil {
+		return schemaBuildResolution{}, err
+	}
+	if err := validateSchemaNamedAllPlacements(records, byName, visibleSources, version, false); err != nil {
 		return schemaBuildResolution{}, err
 	}
 	if err := validateSchemaModelGroupLocalOverlaps(records, modelGroups, version); err != nil {

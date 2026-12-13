@@ -6,25 +6,16 @@ import (
 
 var errSchemaNamedAllTargetUnsupported = errors.New("reference to a named all group is not implemented")
 
-// The early pass preserves prior exits until the first all-target reference.
-// The late pass runs after named-all member dependencies and overlap checks.
+// Resolve every excluded target before complex-type resolution, retaining the
+// established immediate unsupported exit for owners without an all target.
 //
-//nolint:gocognit // Ordered owner and term traversal must select one diagnostic.
-func validateSchemaExcludedGroupReferences(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion, early bool) error {
+//nolint:gocognit // Keep all target dependencies in ordered owner and term traversal.
+func preflightSchemaExcludedGroupReferences(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion) error {
+	var firstUnrelatedUnsupported error
 	for _, record := range records {
-		body, ok := record.complexTypeBody().(*schemaComplexTypeDirectBodyInput)
-		if !ok || body == nil {
-			continue
-		}
-		var terms []schemaParticleTermInput
-		switch particle := body.particle.(type) {
-		case *schemaChoiceParticleInput:
-			terms = particle.alternatives
-		case *schemaSequenceParticleInput:
-			terms = particle.particles
-		default:
-			continue
-		}
+		terms := schemaExcludedOwnerTerms(record)
+		var ownerNonAllUnsupported error
+		ownerHasAllTarget := false
 		for _, term := range terms {
 			excluded, ok := term.(*schemaExcludedGroupReferenceInput)
 			if !ok {
@@ -38,28 +29,83 @@ func validateSchemaExcludedGroupReferences(records []schemaComponentRecord, byNa
 			if err != nil {
 				return err
 			}
-			if early {
-				if _, all := records[index].modelGroup.particle.(*schemaAllParticleInput); all {
-					return nil
-				}
-			}
-			if _, all := records[index].modelGroup.particle.(*schemaAllParticleInput); all && ref.occurrences.mapsToParticle() {
-				diagnostic := newSchemaCompositionDiagnostic(ref.reference.loc, "named all group cannot occur in a direct sequence or choice")
-				diagnostic.related = []Loc{records[index].loc}
-				diagnostic.specRef = schemaAllLimitedSpecRef(version)
-				return diagnostic
-			}
-			diagnostic := newSchemaSyntaxUnsupported(ref.reference.loc, "group reference particles are not implemented")
 			if _, all := records[index].modelGroup.particle.(*schemaAllParticleInput); all {
-				diagnostic = newSchemaSyntaxUnsupportedForVersion(ref.reference.loc, "references to named all groups are not implemented", version)
+				ownerHasAllTarget = true
+				continue
+			}
+			if ownerNonAllUnsupported == nil {
+				ownerNonAllUnsupported = newSchemaSyntaxUnsupported(ref.reference.loc, "group reference particles are not implemented")
+			}
+		}
+		if !ownerHasAllTarget && firstUnrelatedUnsupported == nil {
+			firstUnrelatedUnsupported = ownerNonAllUnsupported
+		}
+	}
+	return firstUnrelatedUnsupported
+}
+
+// Select the authored unsupported candidate after named-all member and
+// placement failures have been checked.
+//
+//nolint:gocognit // Pending term and owner outcomes share one ordered selection.
+func selectSchemaExcludedGroupReference(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, complexTypes []schemaComplexTypeResult, version XSDVersion) error {
+	if len(complexTypes) != len(records) {
+		return newSchemaBridgeInvariant(Loc{}, "excluded group check has incomplete complex type results")
+	}
+	for recordIndex, record := range records {
+		terms := schemaExcludedOwnerTerms(record)
+		var pending *schemaComplexTypeExcludedGroupBodyResult
+		if body, ok := complexTypes[recordIndex].body.(*schemaComplexTypeExcludedGroupBodyResult); ok {
+			pending = body
+		}
+		if len(terms) == 0 {
+			if pending != nil && pending.pendingUnsupported != nil {
+				return pending.pendingUnsupported
+			}
+			continue
+		}
+		for termIndex, term := range terms {
+			if pending != nil && pending.pendingUnsupported != nil && pending.pendingTerm == termIndex {
+				return pending.pendingUnsupported
+			}
+			excluded, ok := term.(*schemaExcludedGroupReferenceInput)
+			if !ok {
+				continue
+			}
+			ref := excluded.reference
+			index, err := schemaModelGroupReferenceTarget(ref, record, records, byName, visibleSources, version)
+			if err != nil {
+				return err
+			}
+			if _, all := records[index].modelGroup.particle.(*schemaAllParticleInput); all {
+				diagnostic := newSchemaSyntaxUnsupportedForVersion(ref.reference.loc, "references to named all groups are not implemented", version)
 				diagnostic.related = []Loc{records[index].loc}
 				diagnostic.specRef = schemaModelGroupReferenceSpecRef(version)
 				diagnostic.cause = errors.Join(diagnostic.cause, errSchemaNamedAllTargetUnsupported)
+				return diagnostic
 			}
-			return diagnostic
+			return newSchemaSyntaxUnsupported(ref.reference.loc, "group reference particles are not implemented")
+		}
+		if pending != nil && pending.pendingUnsupported != nil && pending.pendingTerm >= len(terms) {
+			return pending.pendingUnsupported
 		}
 	}
 	return nil
+}
+
+func schemaExcludedOwnerTerms(record schemaComponentRecord) []schemaParticleTermInput {
+	body, ok := record.complexTypeBody().(*schemaComplexTypeDirectBodyInput)
+	if !ok || body == nil {
+		return nil
+	}
+	switch particle := body.particle.(type) {
+	case *schemaChoiceParticleInput:
+		return particle.alternatives
+	case *schemaSequenceParticleInput:
+		return particle.particles
+	default:
+		return nil
+	}
 }
 
 // validateSchemaNamedAllMembers checks all authored references before omission.
@@ -115,29 +161,30 @@ func validateSchemaNamedAllMembers(records []schemaComponentRecord, byName map[Q
 	return nil
 }
 
-// validateSchemaNamedAllPlacements rejects every use of a newly modeled all group.
+// validateSchemaNamedAllPlacements checks invalid placements first, then
+// rejects remaining all-group references in the full pass.
 //
 //nolint:gocognit // All owner variants share the one target-aware gate.
-func validateSchemaNamedAllPlacements(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion) error {
+func validateSchemaNamedAllPlacements(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion, invalidOnly bool) error {
 	for _, record := range records {
 		if record.modelGroup != nil {
-			if err := checkNamedAllGroupParticle(record.modelGroup.particle, "group", record, records, byName, visibleSources, version); err != nil {
+			if err := checkNamedAllGroupParticle(record.modelGroup.particle, "group", record, records, byName, visibleSources, version, invalidOnly); err != nil {
 				return err
 			}
 		}
 		switch body := record.complexTypeBody().(type) {
 		case *schemaComplexTypeDirectBodyInput:
-			if err := checkNamedAllGroupParticle(body.particle, "direct", record, records, byName, visibleSources, version); err != nil {
+			if err := checkNamedAllGroupParticle(body.particle, "direct", record, records, byName, visibleSources, version, invalidOnly); err != nil {
 				return err
 			}
 		case *schemaComplexTypeExtensionBodyInput:
 			if body.particle != nil {
-				if err := checkNamedAllGroupParticle(body.particle, "extension", record, records, byName, visibleSources, version); err != nil {
+				if err := checkNamedAllGroupParticle(body.particle, "extension", record, records, byName, visibleSources, version, invalidOnly); err != nil {
 					return err
 				}
 			}
 		case *schemaComplexTypeGroupedExtensionBodyInput:
-			if err := checkNamedAllGroupReference(body.group, "extension", record, records, byName, visibleSources, version); err != nil {
+			if err := checkNamedAllGroupReference(body.group, "extension", record, records, byName, visibleSources, version, invalidOnly); err != nil {
 				return err
 			}
 		}
@@ -145,28 +192,36 @@ func validateSchemaNamedAllPlacements(records []schemaComponentRecord, byName ma
 	return nil
 }
 
-func checkNamedAllGroupParticle(particle any, placement string, owner schemaComponentRecord, records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion) error { //nolint:gocognit // Recursion preserves lexical placement order.
+func checkNamedAllGroupParticle(particle any, placement string, owner schemaComponentRecord, records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion, invalidOnly bool) error { //nolint:gocognit // Recursion preserves lexical placement order.
 	switch typed := particle.(type) {
 	case *schemaModelGroupReferenceParticleInput:
-		return checkNamedAllGroupReference(typed, placement, owner, records, byName, visibleSources, version)
+		return checkNamedAllGroupReference(typed, placement, owner, records, byName, visibleSources, version, invalidOnly)
+	case *schemaExcludedGroupReferenceInput:
+		if !invalidOnly {
+			return nil
+		}
+		if typed == nil || typed.reference == nil {
+			return newSchemaBridgeInvariant(owner.loc, "excluded placement has no group reference")
+		}
+		return checkNamedAllGroupReference(typed.reference, placement, owner, records, byName, visibleSources, version, true)
 	case *schemaAllParticleInput:
 		for _, term := range typed.members {
 			if _, group := term.(*schemaModelGroupReferenceParticleInput); !group {
 				continue
 			}
-			if err := checkNamedAllGroupParticle(term, "all", owner, records, byName, visibleSources, version); err != nil {
+			if err := checkNamedAllGroupParticle(term, "all", owner, records, byName, visibleSources, version, invalidOnly); err != nil {
 				return err
 			}
 		}
 	case *schemaChoiceParticleInput:
 		for _, term := range typed.alternatives {
-			if err := checkNamedAllGroupParticle(term, "choice", owner, records, byName, visibleSources, version); err != nil {
+			if err := checkNamedAllGroupParticle(term, "choice", owner, records, byName, visibleSources, version, invalidOnly); err != nil {
 				return err
 			}
 		}
 	case *schemaSequenceParticleInput:
 		for _, term := range typed.particles {
-			if err := checkNamedAllGroupParticle(term, "sequence", owner, records, byName, visibleSources, version); err != nil {
+			if err := checkNamedAllGroupParticle(term, "sequence", owner, records, byName, visibleSources, version, invalidOnly); err != nil {
 				return err
 			}
 		}
@@ -174,7 +229,7 @@ func checkNamedAllGroupParticle(particle any, placement string, owner schemaComp
 	return nil
 }
 
-func checkNamedAllGroupReference(input *schemaModelGroupReferenceParticleInput, placement string, owner schemaComponentRecord, records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion) error {
+func checkNamedAllGroupReference(input *schemaModelGroupReferenceParticleInput, placement string, owner schemaComponentRecord, records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion, invalidOnly bool) error {
 	if input == nil || input.reference == nil {
 		return newSchemaBridgeInvariant(owner.loc, "named all placement has no group reference")
 	}
@@ -198,11 +253,14 @@ func checkNamedAllGroupReference(input *schemaModelGroupReferenceParticleInput, 
 		diagnostic.related = []Loc{records[index].loc}
 		return diagnostic
 	}
-	if input.occurrences.mapsToParticle() && placement == "direct" && !namedAllReferenceMaxAtMostOne(input.occurrences) {
-		diagnostic := newSchemaCompositionDiagnostic(loc, "direct named all group maximum must be 1")
+	if input.occurrences.mapsToParticle() && (placement == "direct" || placement == "extension") && !namedAllReferenceMaxAtMostOne(input.occurrences) {
+		diagnostic := newSchemaCompositionDiagnostic(loc, "named all group maximum must be 1")
 		diagnostic.specRef = schemaAllLimitedSpecRef(version)
 		diagnostic.related = []Loc{records[index].loc}
 		return diagnostic
+	}
+	if invalidOnly {
+		return nil
 	}
 	diagnostic := newSchemaSyntaxUnsupportedForVersion(loc, "references to named all groups are not implemented", version)
 	diagnostic.related = []Loc{records[index].loc}
