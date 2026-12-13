@@ -52,9 +52,9 @@ SimpleContent: base/type/use `Loc`s, nil particle; dependencies before owner gat
 Attribute-free named simpleContent queries facet-free language/anyURI; restrictions/consumers reject.
 Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; remaining extensions query-only.
 Syntax/policy/occurrences precede mapping; refs precede omission.
-Named direct/group locals: `targetNamespace` admits Compatibility/Strict11; Strict10, mismatch,
-and form/ref conflicts invalidate. Group sequence/nested-choice Boolean/decimal locals query;
-Boolean facets unsupported.
+Local `targetNamespace` (direct/group): Compatibility/Strict11 accept matching;
+Strict10: unsupported edition mismatch; otherwise mismatch/absent-owner/form/ref invalid.
+Group sequence/nested-choice Boolean/decimal query; Boolean facets unsupported.
 Named-group choices reject substitution overlaps beside group refs; group-ref attribution unchecked. [Contract](doc.go).
 Empty-base anonymous extensions admit ref-only choice, nested group/element-ref sequence, or both; bounds/order/targets/`Loc`s/wildcard persist.
 Broader nesting/direct groups/wildcards/locals/nested attributes reject.
