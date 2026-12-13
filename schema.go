@@ -1167,7 +1167,7 @@ func (definition ModelGroupDefinition) Loc() Loc {
 	return definition.component.Loc()
 }
 
-// Particle returns the immutable direct choice or sequence particle of the
+// Particle returns the immutable direct all, choice, or sequence particle of the
 // model group. It is nil when the group's particle has exact 0/0 occurrences.
 func (definition ModelGroupDefinition) Particle() Particle {
 	if definition.facts == nil {
@@ -3007,6 +3007,14 @@ type schemaParticleTermInput interface {
 	schemaParticleTermInput()
 }
 
+// schemaExcludedGroupReferenceInput retains a syntax-valid direct owner ref
+// only until the target-aware exclusion check runs.
+type schemaExcludedGroupReferenceInput struct {
+	reference *schemaModelGroupReferenceParticleInput
+}
+
+func (*schemaExcludedGroupReferenceInput) schemaParticleTermInput() {}
+
 type schemaChoiceParticleInput struct {
 	loc          Loc
 	occurrences  particleOccurrenceRange
@@ -3020,6 +3028,7 @@ type schemaAllParticleInput struct {
 }
 
 func (*schemaAllParticleInput) schemaComplexTypeParticleInput() {}
+func (*schemaAllParticleInput) schemaModelGroupParticleInput()  {}
 
 func (*schemaChoiceParticleInput) schemaComplexTypeParticleInput() {}
 func (*schemaChoiceParticleInput) schemaModelGroupParticleInput()  {}
@@ -3501,15 +3510,18 @@ func resolveSchemaBuildResults(
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
+	modelGroups, err := resolveSchemaModelGroups(records, byName, visibleSources, simpleTypes, version)
+	if err != nil {
+		return schemaBuildResolution{}, err
+	}
+	if excludedErr := validateSchemaExcludedGroupReferences(records, byName, visibleSources, version); excludedErr != nil {
+		return schemaBuildResolution{}, excludedErr
+	}
 	attributes, err := resolveSchemaAttributeTypes(records, simpleTypes, version)
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
 	complexTypes, err := resolveSchemaComplexTypes(records, byName, visibleSources, simpleTypes, finalDefaults, attributes, groupedExtensions, version)
-	if err != nil {
-		return schemaBuildResolution{}, err
-	}
-	modelGroups, err := resolveSchemaModelGroups(records, byName, visibleSources, simpleTypes, version)
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
@@ -3528,6 +3540,12 @@ func resolveSchemaBuildResults(
 		version,
 	)
 	if err != nil {
+		return schemaBuildResolution{}, err
+	}
+	if err := validateSchemaNamedAllMembers(records, byName, visibleSources, elements, version); err != nil {
+		return schemaBuildResolution{}, err
+	}
+	if err := validateSchemaNamedAllPlacements(records, byName, visibleSources, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
 	if err := validateSchemaModelGroupLocalOverlaps(records, modelGroups, version); err != nil {
@@ -4183,6 +4201,14 @@ func cloneSchemaModelGroupInput(input *schemaModelGroupInput) *schemaModelGroupI
 	}
 	clone := &schemaModelGroupInput{}
 	switch particle := input.particle.(type) {
+	case *schemaAllParticleInput:
+		if particle == nil {
+			return clone
+		}
+		clone.particle = &schemaAllParticleInput{
+			loc: particle.loc, occurrences: particle.occurrences.clone(),
+			members: cloneSchemaParticleTermInputs(particle.members),
+		}
 	case *schemaChoiceParticleInput:
 		if particle == nil {
 			return clone
@@ -4588,6 +4614,10 @@ func cloneSchemaParticleTermInputs(inputs []schemaParticleTermInput) []schemaPar
 			}
 		case *schemaModelGroupReferenceParticleInput:
 			clones[index] = cloneSchemaModelGroupReferenceParticleInput(term)
+		case *schemaExcludedGroupReferenceInput:
+			if term != nil {
+				clones[index] = &schemaExcludedGroupReferenceInput{reference: cloneSchemaModelGroupReferenceParticleInput(term.reference)}
+			}
 		case *schemaChoiceParticleInput:
 			if term != nil {
 				clones[index] = &schemaChoiceParticleInput{

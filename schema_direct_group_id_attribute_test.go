@@ -480,7 +480,7 @@ func TestDirectGroupIDOtherBoundaryExits(t *testing.T) {
 		t.Run(profile.name+"/unsupported group target", func(t *testing.T) {
 			root := languageUseRoot(directGroupLanguageOwner(`<xs:group ref="r:Fields"/>`, `<xs:attribute name="id" type="xs:ID"/>`) + `<xs:group name="Fields"><xs:all/></xs:group>`)
 			failed, failure := parseIDUseSchema(t, root, nil, profile.policy)
-			assertNCNameDiagnostic(t, failed, failure, FailureUnsupported, UnsupportedSchemaSyntaxCode, elementReferenceTestAttributeLoc(t, root, `<xs:all`), nil, directGroupUnsupportedSyntaxSpecRef(profile.version), ErrUnsupported)
+			assertNCNameDiagnostic(t, failed, failure, FailureUnsupported, UnsupportedSchemaSyntaxCode, elementReferenceTestAttributeLoc(t, root, `ref="r:Fields"`), []Loc{elementReferenceTestAttributeLoc(t, root, `<xs:group name="Fields"`)}, schemaAllLimitedSpecRef(profile.version), errSchemaNamedAllTargetUnsupported)
 		})
 	}
 }

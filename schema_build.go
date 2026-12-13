@@ -2509,7 +2509,7 @@ func schemaComplexTypeModel(element *syntaxElement) *syntaxElement {
 	return nil
 }
 
-func schemaAllComplexTypeInput(model *syntaxElement, occurrences particleOccurrenceRange, attributeUses []schemaAttributeUseInput, facts schemaDocumentFacts, version XSDVersion, block schemaBlockPolicy, anyAttribute *schemaAnyAttributeInput) (*schemaComplexTypeInput, error) {
+func schemaAllComplexTypeInput(model *syntaxElement, occurrences particleOccurrenceRange, attributeUses []schemaAttributeUseInput, facts schemaDocumentFacts, version XSDVersion, block schemaBlockPolicy, anyAttribute *schemaAnyAttributeInput) (*schemaComplexTypeInput, error) { //nolint:gocognit // Retain ordered element and excluded group terms.
 	input := &schemaAllParticleInput{
 		loc:         model.loc,
 		occurrences: occurrences,
@@ -2518,6 +2518,18 @@ func schemaAllComplexTypeInput(model *syntaxElement, occurrences particleOccurre
 	for _, node := range model.children {
 		child, ok := node.(*syntaxElement)
 		if !ok || child.name.local == "annotation" {
+			continue
+		}
+		if child.name.local == "group" {
+			groupOccurrences, err := schemaParticleOccurrenceRange(child, version)
+			if err != nil {
+				return nil, err
+			}
+			group, err := schemaModelGroupReferenceParticleInputFromElementWithFacts(child, groupOccurrences, facts)
+			if err != nil {
+				return nil, err
+			}
+			input.members = append(input.members, group)
 			continue
 		}
 		if child.name.local != "element" {
@@ -2557,10 +2569,44 @@ func schemaModelGroupModel(element *syntaxElement) *syntaxElement {
 	return nil
 }
 
-func schemaModelGroupInputFromElementWithFacts(element *syntaxElement, facts schemaDocumentFacts, version XSDVersion) (*schemaModelGroupInput, error) {
+func schemaModelGroupInputFromElementWithFacts(element *syntaxElement, facts schemaDocumentFacts, version XSDVersion) (*schemaModelGroupInput, error) { //nolint:gocognit // Each group compositor has a distinct phase input.
 	model := schemaModelGroupModel(element)
 	if model == nil {
 		return nil, newSchemaBridgeInvariant(element.loc, "model group definition has no model child")
+	}
+	if model.name.local == "all" {
+		occurrences, err := schemaParticleOccurrenceRange(model, version)
+		if err != nil {
+			return nil, err
+		}
+		all := &schemaAllParticleInput{loc: model.loc, occurrences: occurrences, members: make([]schemaParticleTermInput, 0)}
+		for _, node := range model.children {
+			child, ok := node.(*syntaxElement)
+			if !ok || child.name.local == "annotation" {
+				continue
+			}
+			if child.name.local == "group" {
+				occurrences, err := schemaParticleOccurrenceRange(child, version)
+				if err != nil {
+					return nil, err
+				}
+				group, err := schemaModelGroupReferenceParticleInputFromElementWithFacts(child, occurrences, facts)
+				if err != nil {
+					return nil, err
+				}
+				all.members = append(all.members, group)
+				continue
+			}
+			if child.name.local != "element" || len(syntaxAttributesByLocal(child, "ref")) != 1 {
+				return nil, newSchemaBridgeInvariant(child.loc, "unsupported named all child reached component construction")
+			}
+			member, err := schemaElementParticleInputFromElementWithFacts(child, facts, version, false, false)
+			if err != nil {
+				return nil, err
+			}
+			all.members = append(all.members, member)
+		}
+		return &schemaModelGroupInput{particle: all}, nil
 	}
 	if model.name.local == "sequence" {
 		return schemaModelGroupSequenceInputFromElementWithFacts(model, facts, version)
@@ -2731,6 +2777,14 @@ func schemaChoiceComplexTypeInput(model *syntaxElement, occurrences particleOccu
 		if !ok || child.name.local == "annotation" {
 			continue
 		}
+		if child.name.local == "group" {
+			group, err := schemaExcludedGroupReferenceFromElement(child, facts, version)
+			if err != nil {
+				return nil, err
+			}
+			input.alternatives = append(input.alternatives, group)
+			continue
+		}
 		alternative, err := schemaParticleTermInputFromElementWithFacts(child, facts, version, !occurrences.mapsToParticle())
 		if err != nil {
 			return nil, err
@@ -2761,6 +2815,14 @@ func schemaSequenceComplexTypeInput(model *syntaxElement, occurrences particleOc
 		if child.name.local == "annotation" {
 			continue
 		}
+		if child.name.local == "group" {
+			group, err := schemaExcludedGroupReferenceFromElement(child, facts, version)
+			if err != nil {
+				return nil, err
+			}
+			input.particles = append(input.particles, group)
+			continue
+		}
 		alternative, err := schemaParticleTermInputFromElementWithFacts(child, facts, version, !occurrences.mapsToParticle())
 		if err != nil {
 			return nil, err
@@ -2775,6 +2837,18 @@ func schemaSequenceComplexTypeInput(model *syntaxElement, occurrences particleOc
 		},
 		prohibitedSubstitutions: block,
 	}, nil
+}
+
+func schemaExcludedGroupReferenceFromElement(element *syntaxElement, facts schemaDocumentFacts, version XSDVersion) (*schemaExcludedGroupReferenceInput, error) {
+	occurrences, err := schemaParticleOccurrenceRange(element, version)
+	if err != nil {
+		return nil, err
+	}
+	reference, err := schemaModelGroupReferenceParticleInputFromElementWithFacts(element, occurrences, facts)
+	if err != nil {
+		return nil, err
+	}
+	return &schemaExcludedGroupReferenceInput{reference: reference}, nil
 }
 
 func schemaModelGroupReferenceComplexTypeInput(
@@ -9606,6 +9680,11 @@ func (resolver *schemaModelGroupResolver) visit(index int, incoming Loc) error {
 	var particle Particle
 	var err error
 	switch input := record.modelGroup.particle.(type) {
+	case *schemaAllParticleInput:
+		if input == nil {
+			return newSchemaBridgeInvariant(record.loc, "model group all particle input is nil")
+		}
+		particle, err = resolver.resolveAll(input, record)
 	case *schemaChoiceParticleInput:
 		if input == nil {
 			return newSchemaBridgeInvariant(record.loc, "model group choice particle input is nil")
@@ -9627,6 +9706,30 @@ func (resolver *schemaModelGroupResolver) visit(index int, incoming Loc) error {
 	resolver.stack = resolver.stack[:len(resolver.stack)-1]
 	resolver.incoming = resolver.incoming[:len(resolver.incoming)-1]
 	return nil
+}
+
+func (resolver *schemaModelGroupResolver) resolveAll(input *schemaAllParticleInput, owner schemaComponentRecord) (Particle, error) {
+	members := make([]Particle, 0, len(input.members))
+	for _, term := range input.members {
+		if group, ok := term.(*schemaModelGroupReferenceParticleInput); ok {
+			if _, err := resolver.resolveChoiceGroup(group, owner); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		member, ok := schemaElementParticleInputValue(term)
+		if !ok || member.reference == nil {
+			return nil, newSchemaBridgeInvariant(input.loc, "named all member is not an element reference")
+		}
+		particle, err := resolveSchemaElementReferenceParticle(member, owner, resolver.records, resolver.byName, resolver.visibleSources, resolver.version)
+		if err != nil {
+			return nil, err
+		}
+		if member.occurrences.mapsToParticle() {
+			members = append(members, particle)
+		}
+	}
+	return AllParticle{facts: &schemaAllParticle{loc: input.loc, occurrences: input.occurrences.clone(), members: members}}, nil
 }
 
 func (resolver *schemaModelGroupResolver) cycleDiagnostic(index int, closing Loc) error {
@@ -10139,6 +10242,12 @@ func resolveSchemaAllParticle(
 	members := make([]Particle, 0, len(input.members))
 	seen := make(map[QName]Loc)
 	for _, termInput := range input.members {
+		if group, ok := termInput.(*schemaModelGroupReferenceParticleInput); ok {
+			if _, err := resolveSchemaModelGroupReferenceParticle(group, owner, records, byName, visibleSources, version); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		memberInput, ok := schemaElementParticleInputValue(termInput)
 		if !ok {
 			return nil, newSchemaBridgeInvariant(input.loc, "all member input is not an element")
@@ -10261,6 +10370,11 @@ func schemaParticleTermInputOccurrences(input schemaParticleTermInput) (particle
 			return particleOccurrenceRange{}, newSchemaBridgeInvariant(Loc{}, "particle term has a nil group reference input")
 		}
 		return term.occurrences, nil
+	case *schemaExcludedGroupReferenceInput:
+		if term == nil || term.reference == nil {
+			return particleOccurrenceRange{}, newSchemaBridgeInvariant(Loc{}, "particle term has a nil excluded group reference input")
+		}
+		return term.reference.occurrences, nil
 	default:
 		return particleOccurrenceRange{}, newSchemaBridgeInvariant(Loc{}, "particle term has an unknown input")
 	}

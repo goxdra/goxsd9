@@ -1,13 +1,13 @@
 # goxsd9
 
-Parses XSD into immutable components or diagnostics.
+XSD parser: immutable components/diagnostics.
 
 ## Library
 
 `NewResolvedSource`/`ParseSchema`/`Resolver` resolve XSD 1.0/1.1 graphs.
 `ParseSchemaWithPolicy` selects policy.
-Admitted typed globals retain authored identity constraints; consumers reject.
-Named complex/extension shapes query selected atomic scalars; attribute-free named simpleContent queries selected strings. Owner/base limits: [contract](doc.go).
+Typed globals retain authored identity constraints; consumers reject.
+Named complex/extension shapes query selected atomic scalars; attribute-free named simpleContent queries selected strings. Limits: [contract](doc.go).
 
 `ValidateInstance(schema, sourceID, reader)` checks instances with
 built-in/named `xs:short`, `xs:int`, `xs:long`, `xs:unsignedLong`, and bounded
@@ -22,7 +22,7 @@ Untyped global elements expose abstract/nillable facts/`Loc`s; consumers reject.
 Empty-base anonymous extensions query ref-only choices plus nested group-ref/element-ref sequences. Bounds/order/`Loc`s/wildcards persist; deeper nesting/attributes reject.
 Anonymous empty-base ref-sequences query built-in `xs:token`/`xs:anyURI`; consumers reject.
 Named/global-inline wildcard-only restrictions query ##any/##other/positive-set subsets of empty/use-free named bases; consumers reject.
-Named-group sequences/nested choices: atomic integer/string/token; consumers reject.
+Named groups: integer/string/token sequences/choices; scalar-ref `xs:all`; refs to all groups reject; consumers reject.
 Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
 named-complex direct choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
 `GenerateGo` supports non-extension default-occurrence direct-choice refs to eligible
@@ -43,7 +43,7 @@ Compatibility/Strict11: global-element inline complexType admits negative `xs:an
 go run ./cmd/goxsd9 parse schema.xsd
 ```
 
-Also: `validate`, `generate`.
+`validate`, `generate`.
 `generate`: stdout/`--output`; `--schema-root DIR` bounds resolution
 (stdin requires it); `--diagnostics json`: errors.
 

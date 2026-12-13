@@ -284,7 +284,7 @@ func TestDirectGroupNamedLanguageAnyURIOmissionAndPrecedence(t *testing.T) {
 	}
 }
 
-func TestDirectGroupNamedLanguageAnyURIOtherShapesStayExcluded(t *testing.T) {
+func TestDirectGroupNamedLanguageAnyURIOtherShapesStayExcluded(t *testing.T) { //nolint:gocognit // Target-aware all exclusion adds one related location.
 	for _, policy := range []LanguagePolicy{Compatibility, Strict10, Strict11} {
 		for _, kind := range []string{"language", "anyURI"} {
 			attribute := `<xs:attribute name="value" type="r:Alias"/>`
@@ -292,7 +292,7 @@ func TestDirectGroupNamedLanguageAnyURIOtherShapesStayExcluded(t *testing.T) {
 			for _, test := range []struct{ name, body, extra, marker, spec string }{
 				{"anonymous direct group", `<xs:element name="root"><xs:complexType><xs:group ref="r:Fields"/>` + attribute + `</xs:complexType></xs:element>`, directGroupChoice, `ref="r:Fields"`, "xsd10-structures#schema-document"},
 				{"nested direct group", `<xs:complexType name="Record"><xs:choice><xs:group ref="r:Fields"/></xs:choice>` + attribute + `</xs:complexType>`, directGroupChoice, `ref="r:Fields"`, "xsd10-structures#schema-document"},
-				{"all group target", directGroupLanguageOwner(`<xs:group ref="r:Fields"/>`, attribute), `<xs:group name="Fields"><xs:all/></xs:group>`, `<xs:all`, directGroupUnsupportedSyntaxSpecRef(languageUseVersion(policy))},
+				{"all group target", directGroupLanguageOwner(`<xs:group ref="r:Fields"/>`, attribute), `<xs:group name="Fields"><xs:all/></xs:group>`, `ref="r:Fields"`, schemaAllLimitedSpecRef(languageUseVersion(policy))},
 				{"recursive group target", directGroupLanguageOwner(`<xs:group ref="r:Fields"/>`, attribute), `<xs:group name="Fields"><xs:choice><xs:choice><xs:group ref="r:Fields"/></xs:choice></xs:choice></xs:group>`, `ref="r:Fields"/></xs:choice></xs:choice>`, directGroupUnsupportedSyntaxSpecRef(languageUseVersion(policy))},
 			} {
 				t.Run(string(policy)+"/"+kind+"/"+test.name, func(t *testing.T) {
@@ -301,7 +301,11 @@ func TestDirectGroupNamedLanguageAnyURIOtherShapesStayExcluded(t *testing.T) {
 					failed, err := parseIDUseSchema(t, root, nil, policy)
 					assertZeroSchema(t, failed)
 					d := requireDiagnostic(t, err)
-					if d.Class() != FailureUnsupported || d.Code() != UnsupportedSchemaSyntaxCode || d.Loc() != elementReferenceTestAttributeLoc(t, root, test.marker) || d.SpecRef() != test.spec || len(d.Related()) != 0 || !errors.Is(err, ErrUnsupported) {
+					wantRelated := []Loc(nil)
+					if test.name == "all group target" {
+						wantRelated = []Loc{elementReferenceTestAttributeLoc(t, root, `<xs:group name="Fields"`)}
+					}
+					if d.Class() != FailureUnsupported || d.Code() != UnsupportedSchemaSyntaxCode || d.Loc() != elementReferenceTestAttributeLoc(t, root, test.marker) || d.SpecRef() != test.spec || !reflect.DeepEqual(d.Related(), wantRelated) || !errors.Is(err, ErrUnsupported) {
 						t.Fatalf("%s = %v; related = %v", test.name, err, d.Related())
 					}
 				})

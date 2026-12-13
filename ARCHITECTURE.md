@@ -54,7 +54,7 @@ Direct/extension integer particles; named-direct sign restrictions. Built-in/nam
 Syntax/policy/occurrences precede mapping; refs precede omission.
 Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
 Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
-Named-group choices reject element-ref substitution overlaps beside group refs; group-ref attribution unchecked. Atomic-local/opaque-ref facts: [contract](doc.go).
+Named-group choices reject element-ref substitution overlaps; group-ref attribution unchecked. [Contract](doc.go).
 Empty-base anonymous extensions admit ref-only choice, nested group/element-ref sequence, or both; bounds/order/targets/`Loc`s/wildcard persist.
 Broader nesting/direct groups/wildcards/locals/nested attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.
@@ -98,8 +98,8 @@ Untyped: `block=""` retains `Loc`; no authored type QName/ID/ref;
 consumers reject. Nonempty block rejects.
 Named global direct choice/sequence `xs:any`: Compatibility/Strict11 negatives, `##defined`/`##definedSibling`, strict mixtures, QName-only negatives under lax/skip. Empty `namespace`+`notQName` admits strict/lax/skip. Membership before omission; negative lax/skip symbols, derivations/consumers reject.
 Named global direct choice/sequence `xs:anyAttribute`: Compatibility/Strict11 strict negatives admit `##defined`/QNames/mixtures; QName-only negatives admit lax/skip. Absent/positive admit strict QNames/`##defined`; empty admits empty `notQName`/`##defined`. Membership before publication; negative lax/skip symbols, derivations/consumers reject.
-Global-element anonymous complexType negative `xs:anyAttribute`: Compatibility/Strict11, written empty default-1/1 sequence, no uses. `notQName` absent for omitted/strict/lax; absent/empty for skip. Strict10/broader owners/derivations/consumers reject.
-`openContent=none` excludes Strict10; named groups retain refs/ranges.
+Global-element anonymous complexType negative `xs:anyAttribute`: Compatibility/Strict11, empty default-1/1 sequence, no uses. `notQName` absent for omitted/strict/lax; absent/empty for skip. Strict10/broader owners/derivations/consumers reject.
+`openContent=none` excludes Strict10; named `xs:all` retains scalar refs; references to all groups reject.
 Inline-complex `mixed/abstract/nillable=false/0` omit; true/1 reject. Untyped
 globals retain Boolean values/`Loc`s; malformed values retain causes.
 Compatibility/Strict11 omit `defaultAttributesApply`; Strict10/schema `defaultAttributes` reject.

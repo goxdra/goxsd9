@@ -1157,11 +1157,11 @@ func TestGlobalGroupModelsValidateParticles(t *testing.T) {
 		t.Fatal("Strict10 accepted group all maxOccurs=0 or returned a schema")
 	}
 	diagnostic := requireDiagnostic(t, err)
-	if diagnostic.Class() != FailureUnsupported || diagnostic.Feature() != FeatureSchemaSyntax || diagnostic.Code() != UnsupportedSchemaSyntaxCode {
-		t.Fatalf("diagnostic = %s/%q/%q, want schema-syntax unsupported", diagnostic, diagnostic.Feature(), diagnostic.Code())
+	if diagnostic.Class() != FailureInvalid || diagnostic.Code() != invalidSchemaCompositionCode || diagnostic.Loc() != namedGroupChoiceLoc(t, strictRoot, `minOccurs="0"`) {
+		t.Fatalf("diagnostic = %s, want invalid authored named-all occurrence", diagnostic)
 	}
-	if diagnostic.SpecRef() != "xsd11-structures#cSchemaDocument" || !errors.Is(err, errLanguagePolicyMismatch) || !errors.Is(err, ErrUnsupported) {
-		t.Fatalf("group all mismatch lost metadata or cause: %s", diagnostic)
+	if diagnostic.SpecRef() != schemaAllLimitedSpecRef(XSDVersion10) || errors.Is(err, ErrUnsupported) {
+		t.Fatalf("named all occurrence diagnostic = %s", diagnostic)
 	}
 }
 
@@ -1209,8 +1209,8 @@ func TestStrict10AllChildCandidatesPreserveOccurrenceAndInvalidPrecedence(t *tes
 		t.Fatal("malformed all sibling was accepted or returned a schema")
 	}
 	diagnostic = requireDiagnostic(t, err)
-	if diagnostic.Class() != FailureInvalid || diagnostic.Code() != invalidSchemaDeclarationNameCode {
-		t.Fatalf("diagnostic = %s, want invalid/%s", diagnostic, invalidSchemaDeclarationNameCode)
+	if diagnostic.Class() != FailureInvalid || diagnostic.Code() != invalidSchemaCompositionCode || diagnostic.Loc() != namedGroupChoiceLoc(t, groupRoot, `ref="tns:group"`) || diagnostic.SpecRef() != schemaAllLimitedSpecRef(XSDVersion10) {
+		t.Fatalf("diagnostic = %s, want XSD 1.0 all group placement invalid", diagnostic)
 	}
 	if errors.Is(err, errLanguagePolicyMismatch) || errors.Is(err, ErrUnsupported) {
 		t.Fatalf("malformed all sibling retained an unsupported cause: %v", err)

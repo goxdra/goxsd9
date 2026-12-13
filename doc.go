@@ -524,7 +524,8 @@
 // facet-free language and anyURI base facts; validation and generation reject them.
 // Element-reference matrix: element-reference particles in local content and
 // named groups are queryable immutable facts. Resolution retains QName, RefLoc,
-// TargetID, lexical order, and exact occurrences without target-type gating.
+// TargetID, lexical order, and exact occurrences. Named all members additionally
+// require a supported built-in/named scalar global target.
 // ValidateInstance consumes supported non-extension default-occurrence
 // direct-choice references to built-in or named global Boolean, integer, or
 // decimal targets without identity constraints. GenerateGo consumes those
@@ -557,6 +558,11 @@
 // sequences alongside element references. Their members remain opaque. A named
 // sequence may retain one nested choice. A named choice may retain one nested
 // sequence. Both keep supported element and group refs with exact bounds.
+// Standalone named model-group all particles admit empty content or ordered
+// references to supported built-in/named scalar global elements. Their all
+// occurrence range is implicit 1/1; member bounds, QNames, RefLocs, and target
+// identities are retained. References to these all groups remain excluded at
+// the group ref, and generation rejects the standalone definition.
 // A global element's anonymous complexContent extension over a supported named
 // empty-content base may retain one nested choice of global element refs, one
 // nested sequence of a default 1/1 group ref followed by an element ref, or

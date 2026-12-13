@@ -269,7 +269,7 @@ func TestNamedGroupChoiceReferenceGraphVisibility(t *testing.T) { //nolint:gocog
 	}
 }
 
-func TestNamedGroupChoiceReferenceExclusionsStayLocated(t *testing.T) {
+func TestNamedGroupChoiceReferenceExclusionsStayLocated(t *testing.T) { //nolint:gocognit // All target has a separate invalid placement exit.
 	profiles := []struct {
 		name, version string
 		policy        LanguagePolicy
@@ -298,6 +298,16 @@ func TestNamedGroupChoiceReferenceExclusionsStayLocated(t *testing.T) {
 				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 				assertZeroSchema(t, schema)
 				diagnostic := requireDiagnostic(t, err)
+				if test.name == "all target" {
+					wantVersion := XSDVersion11
+					if profile.policy == Strict10 {
+						wantVersion = XSDVersion10
+					}
+					if diagnostic.Class() != FailureInvalid || diagnostic.Code() != invalidSchemaCompositionCode || diagnostic.Loc() != namedGroupChoiceLoc(t, root, `ref="g:Target"`) || diagnostic.SpecRef() != schemaAllLimitedSpecRef(wantVersion) || !slicesContainLoc(diagnostic.Related(), namedGroupChoiceLoc(t, root, `<xs:group name="Target"`)) {
+						t.Fatalf("named all placement = %s, related=%v", diagnostic, diagnostic.Related())
+					}
+					return
+				}
 				if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Loc() != namedGroupChoiceLoc(t, root, test.marker) || !errors.Is(err, ErrUnsupported) {
 					t.Fatalf("diagnostic = %s, want unsupported at %s", diagnostic, namedGroupChoiceLoc(t, root, test.marker))
 				}
