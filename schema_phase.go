@@ -2987,7 +2987,10 @@ func validateComplexTypeGlobalChildren(parent *syntaxElement, children []*syntax
 				return newSchemaCompositionDiagnostic(child.loc, "complexType model child must be unique and precede attributes")
 			}
 			modelSeen = true
-			sequenceErr := validateSupportedSequenceParticle(child, version)
+			sequenceErr := validateDirectExcludedGroupModel(child, "sequence", version)
+			if len(syntaxAttributesByLocal(parent, "name")) != 1 && !schemaDirectModelHasGroupReference(child) {
+				sequenceErr = validateSupportedSequenceParticle(child, version)
+			}
 			if sequenceErr == nil && len(syntaxAttributesByLocal(parent, "name")) != 1 {
 				sequenceErr = unsupportedNondirectWildcardConstraints(child, version)
 			}
@@ -3000,7 +3003,11 @@ func validateComplexTypeGlobalChildren(parent *syntaxElement, children []*syntax
 			}
 			modelSeen = true
 			allowDirectChoicePolicies := len(syntaxAttributesByLocal(parent, "name")) == 1
-			if err := validateChoiceParticleWithOptions(child, version, allowDirectChoicePolicies, allowDirectChoicePolicies); err != nil {
+			choiceErr := validateDirectExcludedGroupModel(child, "choice", version)
+			if !allowDirectChoicePolicies && !schemaDirectModelHasGroupReference(child) {
+				choiceErr = validateChoiceParticleWithOptions(child, version, false, false)
+			}
+			if err := choiceErr; err != nil {
 				if !candidate.considerError(err) {
 					return err
 				}
@@ -4411,7 +4418,7 @@ func validateChoiceParticleWithOptions(element *syntaxElement, version XSDVersio
 	if err := validateSchemaParticleAttributesWithOccurrencePolicy(element, &candidate, version, allowOccurrences); err != nil {
 		return err
 	}
-	childrenCandidate, err := validateModelParticleChildrenWithOptions(element, "choice", version, allowOccurrences, allowNamespacePolicy, false)
+	childrenCandidate, err := validateModelParticleChildrenWithOptions(element, "choice", version, allowOccurrences, allowNamespacePolicy, false, false)
 	if err != nil {
 		return err
 	}
@@ -4419,12 +4426,35 @@ func validateChoiceParticleWithOptions(element *syntaxElement, version XSDVersio
 	return candidate.err()
 }
 
+func validateDirectExcludedGroupModel(element *syntaxElement, model string, version XSDVersion) error {
+	var candidate schemaChildUnsupportedCandidate
+	if err := validateSchemaParticleAttributesWithOccurrencePolicy(element, &candidate, version, true); err != nil {
+		return err
+	}
+	childrenCandidate, err := validateModelParticleChildrenWithOptions(element, model, version, true, true, false, true)
+	if err != nil {
+		return err
+	}
+	candidate.merge(childrenCandidate)
+	return candidate.err()
+}
+
+func schemaDirectModelHasGroupReference(model *syntaxElement) bool {
+	for _, node := range model.children {
+		child, ok := node.(*syntaxElement)
+		if ok && child.name.namespace == xsdNamespaceURI && child.name.local == "group" {
+			return true
+		}
+	}
+	return false
+}
+
 func validateModelParticleChildren(element *syntaxElement, model string, version XSDVersion) (schemaChildUnsupportedCandidate, error) {
-	return validateModelParticleChildrenWithOptions(element, model, version, false, false, false)
+	return validateModelParticleChildrenWithOptions(element, model, version, false, false, false, false)
 }
 
 //nolint:gocognit,funlen // Keep the supported direct-sequence grammar in the shared traversal.
-func validateModelParticleChildrenWithOptions(element *syntaxElement, model string, version XSDVersion, allowElementOccurrences, allowNamespacePolicy, inlineExtensionNested bool) (schemaChildUnsupportedCandidate, error) {
+func validateModelParticleChildrenWithOptions(element *syntaxElement, model string, version XSDVersion, allowElementOccurrences, allowNamespacePolicy, inlineExtensionNested, allowExcludedGroup bool) (schemaChildUnsupportedCandidate, error) {
 	var candidate schemaChildUnsupportedCandidate
 	occurrences, err := schemaParticleOccurrenceRange(element, version)
 	if err != nil {
@@ -4490,6 +4520,12 @@ func validateModelParticleChildrenWithOptions(element *syntaxElement, model stri
 			}
 			candidate.considerAt(child.loc, model+" child <choice> is not implemented")
 		case "group", "sequence":
+			if allowExcludedGroup && child.name.local == "group" {
+				if err := stageSchemaCandidateError(&candidate, validateSupportedGroupParticle(child, version)); err != nil {
+					return candidate, err
+				}
+				continue
+			}
 			if inlineExtensionNested && model == "sequence" && child.name.local == "sequence" {
 				if err := stageSchemaCandidateError(&candidate, validateInlineExtensionNestedSequence(child, version)); err != nil {
 					return candidate, err
@@ -5216,7 +5252,7 @@ func validateSupportedSequenceParticle(element *syntaxElement, version XSDVersio
 	if err := validateSchemaParticleAttributesWithOccurrencePolicy(element, &candidate, version, true); err != nil {
 		return err
 	}
-	childrenCandidate, err := validateModelParticleChildrenWithOptions(element, "sequence", version, true, true, false)
+	childrenCandidate, err := validateModelParticleChildrenWithOptions(element, "sequence", version, true, true, false, false)
 	if err != nil {
 		return err
 	}
@@ -5229,7 +5265,7 @@ func validateInlineExtensionSequenceParticle(element *syntaxElement, version XSD
 	if err := validateSchemaParticleAttributesWithOccurrencePolicy(element, &candidate, version, true); err != nil {
 		return err
 	}
-	childrenCandidate, err := validateModelParticleChildrenWithOptions(element, "sequence", version, true, true, schemaInlineExtensionSequenceHasNestedTerm(element))
+	childrenCandidate, err := validateModelParticleChildrenWithOptions(element, "sequence", version, true, true, schemaInlineExtensionSequenceHasNestedTerm(element), false)
 	if err != nil {
 		return err
 	}
@@ -5496,7 +5532,7 @@ func validateAllParticleChildWithOptions(node syntaxNode, version XSDVersion, an
 	return validateAllParticleContentChildWithOptions(child, version, candidate, supported, ownerOmitted)
 }
 
-func validateAllParticleContentChildWithOptions(child *syntaxElement, version XSDVersion, candidate *schemaChildUnsupportedCandidate, supported, ownerOmitted bool) error {
+func validateAllParticleContentChildWithOptions(child *syntaxElement, version XSDVersion, candidate *schemaChildUnsupportedCandidate, supported, ownerOmitted bool) error { //nolint:gocognit // Preserve child-specific grammar and edition precedence.
 	switch child.name.local {
 	case "element":
 		localCandidate, err := validateLocalElementParticle(child, version, supported, "all", supported, ownerOmitted)
@@ -5526,7 +5562,21 @@ func validateAllParticleContentChildWithOptions(child *syntaxElement, version XS
 		candidate.merge(childCandidate)
 		return nil
 	case "group":
-		return validateAllParticleUnsupportedChild(child, version, candidate)
+		if err := validateAllGroupOccurrences(child, version); err != nil {
+			return err
+		}
+		if err := validateSupportedGroupParticle(child, version); err != nil {
+			return stageSchemaCandidateError(candidate, err)
+		}
+		if version == XSDVersion10 {
+			ref := syntaxAttributesByLocal(child, "ref")
+			loc := child.loc
+			if len(ref) == 1 {
+				loc = ref[0].loc
+			}
+			return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(loc, "XSD 1.0 all cannot contain a group reference"), schemaAllLimitedSpecRef(version))
+		}
+		return nil
 	default:
 		return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(child.loc, "all particle contains a forbidden child"), schemaAllLimitedSpecRef(version))
 	}
@@ -5714,18 +5764,18 @@ func validateAllGroupOccurrences(element *syntaxElement, version XSDVersion) err
 		return newSchemaBridgeInvariant(element.loc, "all group minimum occurrence is not finite")
 	}
 	if minimumValue.Compare(one) != 0 {
-		return newSchemaCompositionDiagnostic(schemaParticleOccurrenceLoc(element, "minOccurs"), "all group minOccurs must be 1")
+		return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(schemaParticleOccurrenceLoc(element, "minOccurs"), "all group minOccurs must be 1"), schemaAllLimitedSpecRef(version))
 	}
 	maximumOccurrence := occurrences.maximumOccurrence()
 	if maximumOccurrence.isUnbounded() {
-		return newSchemaCompositionDiagnostic(schemaParticleOccurrenceLoc(element, "maxOccurs"), "all group maxOccurs must be 1")
+		return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(schemaParticleOccurrenceLoc(element, "maxOccurs"), "all group maxOccurs must be 1"), schemaAllLimitedSpecRef(version))
 	}
 	maximumValue, ok := maximumOccurrence.finiteValue()
 	if !ok {
 		return newSchemaBridgeInvariant(element.loc, "all group maximum occurrence is not finite")
 	}
 	if maximumValue.Compare(one) != 0 {
-		return newSchemaCompositionDiagnostic(schemaParticleOccurrenceLoc(element, "maxOccurs"), "all group maxOccurs must be 1")
+		return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(schemaParticleOccurrenceLoc(element, "maxOccurs"), "all group maxOccurs must be 1"), schemaAllLimitedSpecRef(version))
 	}
 	return nil
 }
@@ -6021,12 +6071,8 @@ func validateGroupGlobalChildren(parent *syntaxElement, children []*syntaxElemen
 				return newSchemaCompositionDiagnostic(child.loc, "group requires exactly one model child")
 			}
 			modelSeen = true
-			unsupportedErr := versionNamedModelGroupUnsupported(validateUnsupportedModelParticle(child, version), version)
-			if unsupportedErr != nil && !candidate.considerError(unsupportedErr) {
-				return unsupportedErr
-			}
-			if !candidate.present {
-				candidate.considerAtVersion(child.loc, fmt.Sprintf("global %s child <%s> is not implemented", parent.name.local, child.name.local), version)
+			if err := validateNamedModelGroupAll(child, version); err != nil && !candidate.considerError(err) {
+				return err
 			}
 		case "sequence":
 			if modelSeen {
@@ -6055,6 +6101,28 @@ func validateGroupGlobalChildren(parent *syntaxElement, children []*syntaxElemen
 		return newSchemaCompositionDiagnostic(parent.loc, "group requires one all, choice, or sequence child")
 	}
 	return candidate.err()
+}
+
+func validateNamedModelGroupAll(element *syntaxElement, version XSDVersion) error {
+	if err := validateSchemaParticleOccurrences(element, version); err != nil {
+		return err
+	}
+	for _, attribute := range element.attrs {
+		if attribute.name.namespace == "" && (attribute.name.local == "minOccurs" || attribute.name.local == "maxOccurs") {
+			return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(attribute.loc, "named model-group all does not permit occurrence attributes"), schemaAllLimitedSpecRef(version))
+		}
+	}
+	if err := validateAllParticleWithOptions(element, version, true); err != nil {
+		return err
+	}
+	for _, node := range element.children {
+		child, ok := node.(*syntaxElement)
+		if !ok || child.name.local != "element" || len(syntaxAttributesByLocal(child, "ref")) == 1 {
+			continue
+		}
+		return newSchemaSyntaxUnsupportedForVersion(element.loc, "named model-group all local element declarations are not implemented", version)
+	}
+	return nil
 }
 
 func validateNamedModelGroupChoice(element *syntaxElement, version XSDVersion) error { //nolint:gocognit // Keep lexical child order and one nested sequence admission together.

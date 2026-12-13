@@ -31,7 +31,7 @@ func checkSchemaGroupReferenceChoices(particle Particle, records []schemaCompone
 	switch term := particle.(type) {
 	case ChoiceParticle:
 		alternatives := term.Alternatives()
-		if err := checkSchemaReferenceChoiceAlternatives(alternatives, records, elements, version); err != nil {
+		if err := checkSchemaReferenceChoiceAlternatives(alternatives, records, elements, version, "choice"); err != nil {
 			return err
 		}
 		for _, alternative := range alternatives {
@@ -49,7 +49,7 @@ func checkSchemaGroupReferenceChoices(particle Particle, records []schemaCompone
 	return nil
 }
 
-func checkSchemaReferenceChoiceAlternatives(alternatives []Particle, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion) error { //nolint:gocognit // Ordered pairs and candidate declarations choose one reproducible witness.
+func checkSchemaReferenceChoiceAlternatives(alternatives []Particle, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion, model string) error { //nolint:gocognit // Ordered pairs and candidate declarations choose one reproducible witness.
 	for laterIndex := 1; laterIndex < len(alternatives); laterIndex++ {
 		later, ok := alternatives[laterIndex].(ElementReferenceParticle)
 		if !ok {
@@ -73,13 +73,13 @@ func checkSchemaReferenceChoiceAlternatives(alternatives []Particle, records []s
 					continue
 				}
 				if schemaReferenceChoiceNeedsDerivationProof(memberIndex, firstPath, records, elements) || schemaReferenceChoiceNeedsDerivationProof(memberIndex, laterPath, records, elements) {
-					diagnostic := newSchemaSyntaxUnsupportedForVersion(later.RefLoc(), "named model-group choice attribution through a blocked type derivation is not implemented", version)
+					diagnostic := newSchemaSyntaxUnsupportedForVersion(later.RefLoc(), "named model-group "+model+" attribution through a blocked type derivation is not implemented", version)
 					diagnostic.related = []Loc{first.RefLoc(), member.loc}
 					diagnostic.specRef = schemaGroupNonAmbiguousSpecRef(version)
 					diagnostic.cause = errors.Join(diagnostic.cause, errSchemaGroupReferenceChoiceDerivationProof)
 					return diagnostic
 				}
-				return newSchemaGroupReferenceChoiceUPADiagnostic(first, later, member, firstPath, laterPath, records, elements, version)
+				return newSchemaGroupReferenceChoiceUPADiagnostic(first, later, member, firstPath, laterPath, records, elements, version, model)
 			}
 		}
 	}
@@ -130,7 +130,7 @@ func schemaReferenceChoiceAffiliationPath(headID ComponentID, index int, records
 	return nil, false
 }
 
-func newSchemaGroupReferenceChoiceUPADiagnostic(first, later ElementReferenceParticle, member schemaComponentRecord, firstPath, laterPath []int, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion) Diagnostic { //nolint:gocognit // The witness records ordered locations from both resolved affiliation paths.
+func newSchemaGroupReferenceChoiceUPADiagnostic(first, later ElementReferenceParticle, member schemaComponentRecord, firstPath, laterPath []int, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion, model string) Diagnostic { //nolint:gocognit // The witness records ordered locations from both resolved affiliation paths.
 	related := make([]Loc, 0, 8)
 	appendRelated := func(loc Loc) {
 		if loc.IsZero() || loc == later.RefLoc() {
@@ -161,7 +161,7 @@ func newSchemaGroupReferenceChoiceUPADiagnostic(first, later ElementReferencePar
 	return Diagnostic{
 		class: FailureInvalid, code: diagnosticSchemaGroupReferenceChoiceUPACode,
 		loc: later.RefLoc(), related: related,
-		message: fmt.Sprintf("named model-group choice references %q and %q both match %q", first.Ref(), later.Ref(), member.name),
+		message: fmt.Sprintf("named model-group %s references %q and %q both match %q", model, first.Ref(), later.Ref(), member.name),
 		specRef: schemaGroupNonAmbiguousSpecRef(version),
 		cause:   errSchemaGroupReferenceChoiceUPA,
 	}

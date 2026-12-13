@@ -517,14 +517,14 @@ func TestDirectAllStringAttributeParticlePrecedence(t *testing.T) {
 func TestDirectAllStringAttributeNestedGroupAndPolicyBoundary(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
 		for _, kind := range []string{"NCName", "normalizedString"} {
-			root := idUseRoot(stringAllOwner(`<xs:all><xs:group ref="r:Fields"/></xs:all>`, `<xs:attribute name="a" type="xs:`+kind+`"/>`), `<xs:group name="Fields"><xs:all><xs:element name="field" type="xs:integer"/></xs:all></xs:group>`)
+			root := idUseRoot(stringAllOwner(`<xs:all><xs:group ref="r:Fields"/></xs:all>`, `<xs:attribute name="a" type="xs:`+kind+`"/>`), `<xs:group name="Fields"><xs:all><xs:element ref="r:field"/></xs:all></xs:group><xs:element name="field" type="xs:integer"/>`)
 			schema, err := parseIDUseSchema(t, root, nil, profile.policy)
 			if profile.policy == Strict10 {
-				checkStringAllDiagnostic(t, schema, err, FailureUnsupported, UnsupportedSchemaSyntaxCode, elementReferenceTestAttributeLoc(t, root, `<xs:group ref="r:Fields"`), nil, schemaSyntaxSpecRefForVersion(XSDVersion11), ErrUnsupported, errLanguagePolicyMismatch)
+				checkStringAllDiagnostic(t, schema, err, FailureInvalid, invalidSchemaCompositionCode, elementReferenceTestAttributeLoc(t, root, `ref="r:Fields"`), nil, schemaAllLimitedSpecRef(XSDVersion10))
 				continue
 			}
-			checkStringAllDiagnostic(t, schema, err, FailureUnsupported, UnsupportedSchemaSyntaxCode, elementReferenceTestAttributeLoc(t, root, `ref="r:Fields"`), nil, schemaAllLimitedSpecRef(profile.version), ErrUnsupported)
-			root = idUseRoot(stringAllOwner(`<xs:all><xs:group minOccurs="2" maxOccurs="1" ref="r:Fields"/></xs:all>`, `<xs:attribute name="a" type="xs:`+kind+`"/>`), `<xs:group name="Fields"><xs:all><xs:element name="field" type="xs:integer"/></xs:all></xs:group>`)
+			checkStringAllDiagnostic(t, schema, err, FailureUnsupported, UnsupportedSchemaSyntaxCode, elementReferenceTestAttributeLoc(t, root, `ref="r:Fields"`), []Loc{elementReferenceTestAttributeLoc(t, root, `<xs:group name="Fields"`)}, schemaAllLimitedSpecRef(profile.version), ErrUnsupported, errSchemaNamedAllTargetUnsupported)
+			root = idUseRoot(stringAllOwner(`<xs:all><xs:group minOccurs="2" maxOccurs="1" ref="r:Fields"/></xs:all>`, `<xs:attribute name="a" type="xs:`+kind+`"/>`), `<xs:group name="Fields"><xs:all><xs:element ref="r:field"/></xs:all></xs:group><xs:element name="field" type="xs:integer"/>`)
 			schema, err = parseIDUseSchema(t, root, nil, profile.policy)
 			checkStringAllDiagnostic(t, schema, err, FailureInvalid, invalidSchemaCompositionCode, elementReferenceTestAttributeLoc(t, root, `<xs:group minOccurs="2"`), []Loc{elementReferenceTestAttributeLoc(t, root, `minOccurs="2"`), elementReferenceTestAttributeLoc(t, root, `maxOccurs="1"`)}, schemaParticleCorrectSpecRef(profile.version), errParticleOccurrenceMinimumExceedsMaximum)
 		}

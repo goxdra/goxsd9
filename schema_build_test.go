@@ -1623,12 +1623,11 @@ func TestSchemaBridgePreflightsReachableInlineSyntax(t *testing.T) {
 			code:    UnsupportedSchemaSyntaxCode,
 		},
 		{
-			name:    "XSD 1.0 all group child is a strict mismatch",
-			root:    wrapper(` version="1.0"`, `<xs:complexType><xs:all><xs:group ref="xs:group"/></xs:all></xs:complexType>`),
-			policy:  Strict10,
-			class:   FailureUnsupported,
-			feature: FeatureSchemaSyntax,
-			code:    UnsupportedSchemaSyntaxCode,
+			name:   "XSD 1.0 all group child is invalid",
+			root:   wrapper(` version="1.0"`, `<xs:complexType><xs:all><xs:group ref="xs:group"/></xs:all></xs:complexType>`),
+			policy: Strict10,
+			class:  FailureInvalid,
+			code:   invalidSchemaCompositionCode,
 		},
 		{
 			name:    "XSD 1.1 all permits any children as unfinished",
@@ -3904,8 +3903,8 @@ func TestSchemaBridgeEnforcesGlobalChildModels(t *testing.T) {
 			class: FailureInvalid,
 		},
 		{
-			name:  "group model is unsupported after grammar validation",
-			root:  `<xs:schema xmlns:xs="` + testXSDNamespace + `"><xs:group name="item"><xs:all/></xs:group></xs:schema>`,
+			name:  "group all local declaration is unsupported after grammar validation",
+			root:  `<xs:schema xmlns:xs="` + testXSDNamespace + `"><xs:group name="item"><xs:all><xs:element name="v" type="xs:string"/></xs:all></xs:group></xs:schema>`,
 			class: FailureUnsupported,
 		},
 	}

@@ -524,7 +524,12 @@
 // facet-free language and anyURI base facts; validation and generation reject them.
 // Element-reference matrix: element-reference particles in local content and
 // named groups are queryable immutable facts. Resolution retains QName, RefLoc,
-// TargetID, lexical order, and exact occurrences without target-type gating.
+// TargetID, lexical order, and exact occurrences. Named all members require
+// built-in or named global elements of effective atomic Boolean, integer,
+// decimal, string, normalizedString, token, NMTOKEN, negativeInteger,
+// positiveInteger, nonPositiveInteger, nonNegativeInteger, long, int, short,
+// byte, unsignedLong, or facet-free language/anyURI type. PrecisionDecimal,
+// NCName, ID, QName, inline, untyped, and complex targets reject.
 // ValidateInstance consumes supported non-extension default-occurrence
 // direct-choice references to built-in or named global Boolean, integer, or
 // decimal targets without identity constraints. GenerateGo consumes those
@@ -546,17 +551,22 @@
 // Loc with the first constraint Loc related. GenerateGo rejects target
 // classification at the reference Loc; identity-constrained global elements
 // reject at the first constraint Loc with no output.
-// References to global `nonNegativeInteger` remain queryable without target-type
-// gating; direct-choice and sequence consumers reject them with located
-// unsupported diagnostics and nil GenerateGo output.
-// Outside bounded variety sequences and selected element-reference forms above,
-// anonymous targets, substitution, nested, recursive, and broader forms are consumer
-// exclusions; query references retain their resolved facts. Direct model-group
+// Admitted direct-choice and sequence references to global `nonNegativeInteger`
+// remain queryable; their consumers reject with located unsupported diagnostics
+// and nil GenerateGo output. Named-all members apply the scalar target gate above.
+// For admitted choice and sequence references, unsupported anonymous targets,
+// substitution, nesting, recursion, and broader forms are consumer exclusions;
+// query references retain their resolved facts. Direct model-group
 // references retain ordered facts and TargetID. Named global model-group choices
 // and sequences admit direct, acyclic references to supported named choices or
 // sequences alongside element references. Their members remain opaque. A named
 // sequence may retain one nested choice. A named choice may retain one nested
 // sequence. Both keep supported element and group refs with exact bounds.
+// Standalone named model-group all particles admit empty content or ordered
+// references to the named-all member scalar target set above. Their all
+// occurrence range is implicit 1/1; member bounds, QNames, RefLocs, and target
+// identities are retained. References to these all groups fail schema admission
+// at the group ref. Generation rejects the standalone definition.
 // A global element's anonymous complexContent extension over a supported named
 // empty-content base may retain one nested choice of global element refs, one
 // nested sequence of a default 1/1 group ref followed by an element ref, or
@@ -867,13 +877,12 @@
 // inline-attribute consumers remain excluded, and GenerateGo rejects every
 // ComponentKindAttributeDeclaration. GenerateGo also rejects retained local
 // `nonNegativeInteger` particles.
-// References to global `nonNegativeInteger` remain queryable
-// without target gating; direct-choice and sequence consumers reject them with
-// located unsupported diagnostics and nil GenerateGo output. Consumer-only
-// exclusions for admitted global `nonNegativeInteger` references include
-// repetition/non-default occurrences, nested/recursive/broader references,
-// and anonymous targets; they are explicit unsupported behavior with located
-// diagnostics and no GenerateGo output. `nonNegativeInteger` attributes/value
+// Admitted direct-choice and sequence global `nonNegativeInteger` references
+// remain queryable; their consumers reject with located unsupported diagnostics
+// and nil GenerateGo output. Repetition, nested and recursive forms, and
+// anonymous targets are consumer exclusions only where schema admission permits
+// them. Named-all references to anonymous targets fail schema admission at the
+// member RefLoc. `nonNegativeInteger` attributes/value
 // constraints are schema-admission exclusions with located diagnostics and no
 // schema. Global inline/anonymous `nonNegativeInteger` element/type declarations
 // retain schema/query facts; GenerateGo and ValidateInstance reject them with

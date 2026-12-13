@@ -358,7 +358,7 @@ func TestNamedGroupDirectChoiceSimpleDerivationShape(t *testing.T) { //nolint:go
 	}
 }
 
-func TestNamedGroupExcludesOtherParticleShapes(t *testing.T) {
+func TestNamedGroupExcludesOtherParticleShapes(t *testing.T) { //nolint:gocognit // One formerly excluded all row now asserts its public view.
 	profiles := []struct {
 		name    string
 		policy  LanguagePolicy
@@ -383,6 +383,20 @@ func TestNamedGroupExcludesOtherParticleShapes(t *testing.T) {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
 				root := namedGroupModelRoot(profile.version, test.model)
 				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+				if test.name == "all" {
+					if err != nil || len(schema.Components()) != 1 {
+						t.Fatalf("empty named all = %v/%v", schema, err)
+					}
+					group, ok := schema.Components()[0].ModelGroupDefinition()
+					if !ok {
+						t.Fatal("named all did not publish a group")
+					}
+					all, ok := group.Particle().(AllParticle)
+					if !ok || len(all.Members()) != 0 {
+						t.Fatalf("empty named all particle = %T", group.Particle())
+					}
+					return
+				}
 				if test.last {
 					assertNamedGroupChoiceUnsupportedAt(t, schema, err, namedGroupLastLoc(t, root, test.marker))
 					return

@@ -440,7 +440,11 @@ func TestSchemaModelGroupReferenceParticleKeepsExcludedShapesUnsupported(t *test
 		{name: "local group declaration", model: `<xs:complexType name="Container"><xs:group name="Local"><xs:choice/></xs:group></xs:complexType>`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:r="urn:group-ref" targetNamespace="urn:group-ref" version="1.1">` + test.model + `</xs:schema>`
+			target := ""
+			if test.name == "nested choice" {
+				target = `<xs:group name="G"><xs:choice/></xs:group>`
+			}
+			root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:r="urn:group-ref" targetNamespace="urn:group-ref" version="1.1">` + test.model + target + `</xs:schema>`
 			schema, err := discoverTestSchemaWithPolicy(t, root, nil, Strict11)
 			if err == nil {
 				t.Fatal("excluded group shape returned a schema")

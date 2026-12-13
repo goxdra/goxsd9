@@ -262,6 +262,24 @@ func assertAllIntegerExcludedOwners(t *testing.T, atomic string) {
 					root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:r="urn:all" targetNamespace="urn:all">` + fmt.Sprintf(owner.format, member.xml) + `<xs:simpleType name="Named"><xs:restriction base="xs:int"/></xs:simpleType><xs:element name="target" type="xs:int"/></xs:schema>`
 					root = strings.ReplaceAll(root, "xs:int", "xs:"+atomic)
 					schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+					if owner.name == "named group" && member.name == "ref" {
+						if err != nil {
+							t.Fatalf("named all global ref: %v", err)
+						}
+						groups := schema.FindKind(ComponentKindModelGroupDefinition, mustTestQName(t, "urn:all", "Group"))
+						if len(groups) != 1 {
+							t.Fatalf("named all groups = %d", len(groups))
+						}
+						definition, ok := groups[0].ModelGroupDefinition()
+						if !ok {
+							t.Fatal("missing named all definition")
+						}
+						all, ok := definition.Particle().(AllParticle)
+						if !ok || len(all.Members()) != 1 {
+							t.Fatalf("named all members = %T", definition.Particle())
+						}
+						return
+					}
 					assertZeroSchema(t, schema)
 					diagnostic := requireDiagnostic(t, err)
 					spec := owner.spec11

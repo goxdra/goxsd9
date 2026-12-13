@@ -352,7 +352,7 @@ func TestNamedGroupDirectSequenceRejectsInvisibleAndAmbiguousTargets(t *testing.
 	}
 }
 
-func TestNamedGroupDirectSequenceRejectsUnsupportedShapes(t *testing.T) {
+func TestNamedGroupDirectSequenceRejectsUnsupportedShapes(t *testing.T) { //nolint:gocognit // The empty all row now asserts its public view.
 	for _, test := range []struct {
 		name   string
 		model  string
@@ -364,6 +364,20 @@ func TestNamedGroupDirectSequenceRejectsUnsupportedShapes(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			root := namedGroupModelRoot("1.1", test.model)
 			schema, err := discoverTestSchemaWithPolicy(t, root, nil, Strict11)
+			if test.name == "all model" {
+				if err != nil || len(schema.Components()) != 1 {
+					t.Fatalf("empty named all = %v/%v", schema, err)
+				}
+				group, ok := schema.Components()[0].ModelGroupDefinition()
+				if !ok {
+					t.Fatal("named all did not publish a group")
+				}
+				all, ok := group.Particle().(AllParticle)
+				if !ok || len(all.Members()) != 0 {
+					t.Fatalf("empty named all particle = %T", group.Particle())
+				}
+				return
+			}
 			assertNamedGroupChoiceUnsupported(t, schema, err, root, test.marker)
 		})
 	}

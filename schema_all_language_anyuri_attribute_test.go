@@ -268,20 +268,24 @@ func TestDirectAllLanguageAnyURIAnonymousOwnerRemainsExcluded(t *testing.T) {
 	}
 }
 
-func TestDirectAllLanguageAnyURINestedGroupRemainsExcluded(t *testing.T) {
+func TestDirectAllLanguageAnyURINestedGroupRemainsExcluded(t *testing.T) { //nolint:gocognit // Named all target and XML-base exits share owner fixtures.
 	for _, policy := range []LanguagePolicy{Compatibility, Strict11} {
 		for _, name := range []string{"language", "anyURI"} {
 			for _, test := range []struct{ name, group, marker, spec string }{
 				{"ref", `<xs:group ref="r:Fields"/>`, `ref="r:Fields"`, schemaAllLimitedSpecRef(XSDVersion11)},
-				{"explicit minimum", `<xs:group minOccurs="1" ref="r:Fields"/>`, `minOccurs="1"`, schemaAllLimitedSpecRef(XSDVersion11)},
+				{"explicit minimum", `<xs:group minOccurs="1" ref="r:Fields"/>`, `ref="r:Fields"`, schemaAllLimitedSpecRef(XSDVersion11)},
 				{"xml-base precedence", `<xs:group xml:base="relative/" ref="r:Fields"/>`, `xml:base="relative/"`, "xmlbase#matching"},
 			} {
 				t.Run(string(policy)+"/"+name+"/"+test.name, func(t *testing.T) {
-					root := languageUseRoot(languageAnyURIAllOwner(`<xs:all>`+test.group+`</xs:all>`, `<xs:attribute name="a" type="xs:`+name+`"/>`) + `<xs:group name="Fields"><xs:all><xs:element name="field" type="xs:integer"/></xs:all></xs:group>`)
+					root := languageUseRoot(languageAnyURIAllOwner(`<xs:all>`+test.group+`</xs:all>`, `<xs:attribute name="a" type="xs:`+name+`"/>`) + `<xs:group name="Fields"><xs:all><xs:element ref="r:field"/></xs:all></xs:group><xs:element name="field" type="xs:integer"/>`)
 					schema, err := parseIDUseSchema(t, root, nil, policy)
 					assertZeroSchema(t, schema)
 					d := requireDiagnostic(t, err)
-					if d.Class() != FailureUnsupported || d.Code() != UnsupportedSchemaSyntaxCode || d.Loc() != elementReferenceTestAttributeLoc(t, root, test.marker) || d.SpecRef() != test.spec || len(d.Related()) != 0 || !errors.Is(err, ErrUnsupported) {
+					wantRelated := []Loc{elementReferenceTestAttributeLoc(t, root, `<xs:group name="Fields"`)}
+					if test.name == "xml-base precedence" {
+						wantRelated = nil
+					}
+					if d.Class() != FailureUnsupported || d.Code() != UnsupportedSchemaSyntaxCode || d.Loc() != elementReferenceTestAttributeLoc(t, root, test.marker) || d.SpecRef() != test.spec || !reflect.DeepEqual(d.Related(), wantRelated) || !errors.Is(err, ErrUnsupported) {
 						t.Fatalf("nested all-group diagnostic = %v, spec %s", err, d.SpecRef())
 					}
 				})

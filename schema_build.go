@@ -2509,7 +2509,7 @@ func schemaComplexTypeModel(element *syntaxElement) *syntaxElement {
 	return nil
 }
 
-func schemaAllComplexTypeInput(model *syntaxElement, occurrences particleOccurrenceRange, attributeUses []schemaAttributeUseInput, facts schemaDocumentFacts, version XSDVersion, block schemaBlockPolicy, anyAttribute *schemaAnyAttributeInput) (*schemaComplexTypeInput, error) {
+func schemaAllComplexTypeInput(model *syntaxElement, occurrences particleOccurrenceRange, attributeUses []schemaAttributeUseInput, facts schemaDocumentFacts, version XSDVersion, block schemaBlockPolicy, anyAttribute *schemaAnyAttributeInput) (*schemaComplexTypeInput, error) { //nolint:gocognit // Retain ordered element and excluded group terms.
 	input := &schemaAllParticleInput{
 		loc:         model.loc,
 		occurrences: occurrences,
@@ -2518,6 +2518,18 @@ func schemaAllComplexTypeInput(model *syntaxElement, occurrences particleOccurre
 	for _, node := range model.children {
 		child, ok := node.(*syntaxElement)
 		if !ok || child.name.local == "annotation" {
+			continue
+		}
+		if child.name.local == "group" {
+			groupOccurrences, err := schemaParticleOccurrenceRange(child, version)
+			if err != nil {
+				return nil, err
+			}
+			group, err := schemaModelGroupReferenceParticleInputFromElementWithFacts(child, groupOccurrences, facts)
+			if err != nil {
+				return nil, err
+			}
+			input.members = append(input.members, group)
 			continue
 		}
 		if child.name.local != "element" {
@@ -2557,10 +2569,44 @@ func schemaModelGroupModel(element *syntaxElement) *syntaxElement {
 	return nil
 }
 
-func schemaModelGroupInputFromElementWithFacts(element *syntaxElement, facts schemaDocumentFacts, version XSDVersion) (*schemaModelGroupInput, error) {
+func schemaModelGroupInputFromElementWithFacts(element *syntaxElement, facts schemaDocumentFacts, version XSDVersion) (*schemaModelGroupInput, error) { //nolint:gocognit // Each group compositor has a distinct phase input.
 	model := schemaModelGroupModel(element)
 	if model == nil {
 		return nil, newSchemaBridgeInvariant(element.loc, "model group definition has no model child")
+	}
+	if model.name.local == "all" {
+		occurrences, err := schemaParticleOccurrenceRange(model, version)
+		if err != nil {
+			return nil, err
+		}
+		all := &schemaAllParticleInput{loc: model.loc, occurrences: occurrences, members: make([]schemaParticleTermInput, 0)}
+		for _, node := range model.children {
+			child, ok := node.(*syntaxElement)
+			if !ok || child.name.local == "annotation" {
+				continue
+			}
+			if child.name.local == "group" {
+				occurrences, err := schemaParticleOccurrenceRange(child, version)
+				if err != nil {
+					return nil, err
+				}
+				group, err := schemaModelGroupReferenceParticleInputFromElementWithFacts(child, occurrences, facts)
+				if err != nil {
+					return nil, err
+				}
+				all.members = append(all.members, group)
+				continue
+			}
+			if child.name.local != "element" || len(syntaxAttributesByLocal(child, "ref")) != 1 {
+				return nil, newSchemaBridgeInvariant(child.loc, "unsupported named all child reached component construction")
+			}
+			member, err := schemaElementParticleInputFromElementWithFacts(child, facts, version, false, false)
+			if err != nil {
+				return nil, err
+			}
+			all.members = append(all.members, member)
+		}
+		return &schemaModelGroupInput{particle: all}, nil
 	}
 	if model.name.local == "sequence" {
 		return schemaModelGroupSequenceInputFromElementWithFacts(model, facts, version)
@@ -2731,6 +2777,14 @@ func schemaChoiceComplexTypeInput(model *syntaxElement, occurrences particleOccu
 		if !ok || child.name.local == "annotation" {
 			continue
 		}
+		if child.name.local == "group" {
+			group, err := schemaExcludedGroupReferenceFromElement(child, facts, version)
+			if err != nil {
+				return nil, err
+			}
+			input.alternatives = append(input.alternatives, group)
+			continue
+		}
 		alternative, err := schemaParticleTermInputFromElementWithFacts(child, facts, version, !occurrences.mapsToParticle())
 		if err != nil {
 			return nil, err
@@ -2761,6 +2815,14 @@ func schemaSequenceComplexTypeInput(model *syntaxElement, occurrences particleOc
 		if child.name.local == "annotation" {
 			continue
 		}
+		if child.name.local == "group" {
+			group, err := schemaExcludedGroupReferenceFromElement(child, facts, version)
+			if err != nil {
+				return nil, err
+			}
+			input.particles = append(input.particles, group)
+			continue
+		}
 		alternative, err := schemaParticleTermInputFromElementWithFacts(child, facts, version, !occurrences.mapsToParticle())
 		if err != nil {
 			return nil, err
@@ -2775,6 +2837,18 @@ func schemaSequenceComplexTypeInput(model *syntaxElement, occurrences particleOc
 		},
 		prohibitedSubstitutions: block,
 	}, nil
+}
+
+func schemaExcludedGroupReferenceFromElement(element *syntaxElement, facts schemaDocumentFacts, version XSDVersion) (*schemaExcludedGroupReferenceInput, error) {
+	occurrences, err := schemaParticleOccurrenceRange(element, version)
+	if err != nil {
+		return nil, err
+	}
+	reference, err := schemaModelGroupReferenceParticleInputFromElementWithFacts(element, occurrences, facts)
+	if err != nil {
+		return nil, err
+	}
+	return &schemaExcludedGroupReferenceInput{reference: reference}, nil
 }
 
 func schemaModelGroupReferenceComplexTypeInput(
@@ -6688,6 +6762,28 @@ type schemaComplexTypeBodyResult interface {
 	schemaComplexTypeBodyResult()
 }
 
+// schemaComplexTypeExcludedGroupBodyResult retains an owner exclusion privately
+// while its member, sibling, and derivation dependencies are checked.
+type schemaComplexTypeExcludedGroupBodyResult struct {
+	pendingUnsupported error
+	pendingTerm        int
+}
+
+// A pending diagnostic belongs to its authored top-level term or owner tail.
+type schemaExcludedParticlePending struct {
+	err       error
+	termIndex int
+}
+
+func (pending *schemaExcludedParticlePending) stage(err error, termIndex int) {
+	if pending != nil && pending.err == nil {
+		pending.err = err
+		pending.termIndex = termIndex
+	}
+}
+
+func (*schemaComplexTypeExcludedGroupBodyResult) schemaComplexTypeBodyResult() {}
+
 type schemaComplexTypeDirectBodyResult struct {
 	particle      Particle
 	attributeUses []AttributeUse
@@ -6867,8 +6963,16 @@ func (resolver *schemaComplexTypeResolver) resolve(index int) error {
 	if err != nil {
 		return err
 	}
+	excluded, private := body.(*schemaComplexTypeExcludedGroupBodyResult)
 	if loc, modelPresent := schemaDeferredNegativeExtensionWildcard(input.body); !loc.IsZero() {
-		return newSchemaDeferredNegativeExtensionWildcardUnsupported(loc, resolver.version, modelPresent)
+		unsupported := newSchemaDeferredNegativeExtensionWildcardUnsupported(loc, resolver.version, modelPresent)
+		if !private {
+			return unsupported
+		}
+		if excluded.pendingUnsupported == nil {
+			excluded.pendingUnsupported = unsupported
+			excluded.pendingTerm = schemaComplexTypeBodyTermCount(input.body)
+		}
 	}
 	for _, use := range schemaComplexTypeAttributeUseInputs(input.body) {
 		if use.deferredFalseInheritableLoc.IsZero() {
@@ -6881,7 +6985,13 @@ func (resolver *schemaComplexTypeResolver) resolve(index int) error {
 		if _, grouped := input.body.(*schemaComplexTypeGroupedExtensionBodyInput); grouped {
 			diagnostic.specRef = schemaComplexTypeExtensionSpecRef(resolver.version)
 		}
-		return diagnostic
+		if !private {
+			return diagnostic
+		}
+		if excluded.pendingUnsupported == nil {
+			excluded.pendingUnsupported = diagnostic
+			excluded.pendingTerm = schemaComplexTypeBodyTermCount(input.body)
+		}
 	}
 	resolver.stack = resolver.stack[:len(resolver.stack)-1]
 	resolver.state[index] = 2
@@ -6912,6 +7022,7 @@ func (resolver *schemaComplexTypeResolver) effectiveFinalPolicy(record schemaCom
 	return schemaComplexTypeFinalPolicyFromCanonicalDefault(defaultPolicy), nil
 }
 
+//nolint:gocognit // Keep body variant dispatch and deferred-base propagation together.
 func (resolver *schemaComplexTypeResolver) resolveBody(
 	input schemaComplexTypeBodyInput,
 	ownerIndex int,
@@ -6935,6 +7046,12 @@ func (resolver *schemaComplexTypeResolver) resolveBody(
 		if body == nil {
 			return nil, newSchemaBridgeInvariant(owner.loc, "extension complex type body is nil")
 		}
+		_, _, preflightBase, preflightErr := resolver.resolveExtensionBaseFacts(body.base, ownerIndex)
+		if preflightErr == nil {
+			if _, deferred := preflightBase.body.(*schemaComplexTypeExcludedGroupBodyResult); deferred {
+				return resolver.resolveExcludedExtensionBody(body, owner)
+			}
+		}
 		var particle Particle
 		if body.particle != nil {
 			resolvedParticle, particleErr := resolveSchemaComplexTypeParticle(
@@ -6955,10 +7072,16 @@ func (resolver *schemaComplexTypeResolver) resolveBody(
 		if err != nil {
 			return nil, reframeSchemaSimpleTypeBuildError(resolver.records, resolver.byName, err, resolver.version)
 		}
+		if preflightErr != nil {
+			return nil, preflightErr
+		}
 		_, group := body.particle.(*schemaModelGroupReferenceParticleInput)
-		base, anyAttribute, err := resolver.resolveExtensionBase(body.base, ownerIndex, group, particle, attributeUses)
+		base, anyAttribute, deferred, err := resolver.resolveExtensionBase(body.base, ownerIndex, group, particle, attributeUses)
 		if err != nil {
 			return nil, err
+		}
+		if deferred {
+			return &schemaComplexTypeExcludedGroupBodyResult{}, nil
 		}
 		return &schemaComplexTypeExtensionBodyResult{
 			complexContentLoc: body.complexContentLoc,
@@ -6972,6 +7095,59 @@ func (resolver *schemaComplexTypeResolver) resolveBody(
 		return resolver.resolveGroupedExtensionBody(body, owner, ownerIndex)
 	default:
 		return nil, newSchemaBridgeInvariant(owner.loc, "complex type body has an unknown input variant")
+	}
+}
+
+// Resolve an extension over an excluded base without publishing its own particle.
+func (resolver *schemaComplexTypeResolver) resolveExcludedExtensionBody(body *schemaComplexTypeExtensionBodyInput, owner schemaComponentRecord) (schemaComplexTypeBodyResult, error) {
+	pending := schemaExcludedParticlePending{termIndex: -1}
+	if body.particle != nil {
+		var err error
+		switch particle := body.particle.(type) {
+		case *schemaChoiceParticleInput:
+			_, err = resolveSchemaChoiceParticleWithOptions(particle, owner, resolver.records, resolver.byName, resolver.visibleSources, resolver.simpleTypes, resolver.version, false, &pending)
+		case *schemaSequenceParticleInput:
+			_, err = resolveSchemaSequenceParticleWithOptions(particle, owner, resolver.records, resolver.byName, resolver.visibleSources, resolver.simpleTypes, resolver.version, &pending)
+		default:
+			_, err = resolveSchemaComplexTypeParticle(body.particle, owner, resolver.records, resolver.byName, resolver.visibleSources, resolver.simpleTypes, resolver.version)
+			if err != nil && schemaZeroOccurrenceMayOmitUnsupported(err) {
+				pending.stage(err, 0)
+				err = nil
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	_, err := resolveSchemaAttributeUsesWithPending(body.attributeUses, owner, resolver.records, resolver.byName, resolver.visibleSources, resolver.simpleTypes, resolver.attributes, resolver.version, &pending, schemaComplexTypeParticleTermCount(body.particle))
+	if err != nil {
+		return nil, reframeSchemaSimpleTypeBuildError(resolver.records, resolver.byName, err, resolver.version)
+	}
+	return &schemaComplexTypeExcludedGroupBodyResult{pendingUnsupported: pending.err, pendingTerm: pending.termIndex}, nil
+}
+
+func schemaComplexTypeParticleTermCount(particle schemaComplexTypeParticleInput) int {
+	switch model := particle.(type) {
+	case *schemaChoiceParticleInput:
+		return len(model.alternatives)
+	case *schemaSequenceParticleInput:
+		return len(model.particles)
+	default:
+		if particle != nil {
+			return 1
+		}
+		return 0
+	}
+}
+
+func schemaComplexTypeBodyTermCount(body schemaComplexTypeBodyInput) int {
+	switch typed := body.(type) {
+	case *schemaComplexTypeDirectBodyInput:
+		return schemaDirectBodyTermCount(typed) + len(typed.attributeUses) + 1
+	case *schemaComplexTypeExtensionBodyInput:
+		return schemaComplexTypeParticleTermCount(typed.particle) + len(typed.attributeUses) + 1
+	default:
+		return 0
 	}
 }
 
@@ -6991,9 +7167,12 @@ func (resolver *schemaComplexTypeResolver) resolveGroupedExtensionBody(
 	if err != nil {
 		return nil, reframeSchemaSimpleTypeBuildError(resolver.records, resolver.byName, err, resolver.version)
 	}
-	base, anyAttribute, err := resolver.resolveExtensionBase(body.base, ownerIndex, true, grouped.particle, attributeUses)
+	base, anyAttribute, deferred, err := resolver.resolveExtensionBase(body.base, ownerIndex, true, grouped.particle, attributeUses)
 	if err != nil {
 		return nil, err
+	}
+	if deferred {
+		return &schemaComplexTypeExcludedGroupBodyResult{}, nil
 	}
 	var content schemaComplexTypeBodyResult = &schemaComplexTypeAttributeOnlyBodyResult{attributeUses: attributeUses}
 	if grouped.particle != nil {
@@ -7008,6 +7187,7 @@ func (resolver *schemaComplexTypeResolver) resolveGroupedExtensionBody(
 	}, nil
 }
 
+//nolint:gocognit // Direct owner resolution keeps pending particle, use, and wildcard exits in phase order.
 func resolveSchemaComplexTypeDirectBody(
 	body *schemaComplexTypeDirectBodyInput,
 	owner schemaComponentRecord,
@@ -7021,17 +7201,44 @@ func resolveSchemaComplexTypeDirectBody(
 	if body == nil || body.particle == nil {
 		return nil, newSchemaBridgeInvariant(owner.loc, "direct complex type body has no particle input")
 	}
-	particle, err := resolveSchemaComplexTypeParticle(body.particle, owner, records, byName, visibleSources, simpleTypes, version)
-	if err != nil {
-		return nil, err
+	deferred := schemaDirectBodyHasExcludedGroupReference(body)
+	var particle Particle
+	pending := schemaExcludedParticlePending{termIndex: -1}
+	if !deferred {
+		resolved, err := resolveSchemaComplexTypeParticle(body.particle, owner, records, byName, visibleSources, simpleTypes, version)
+		if err != nil {
+			return nil, err
+		}
+		particle = resolved
 	}
-	attributeUses, err := resolveSchemaAttributeUses(body.attributeUses, owner, records, byName, visibleSources, simpleTypes, attributes, version)
+	if deferred {
+		var err error
+		switch model := body.particle.(type) {
+		case *schemaChoiceParticleInput:
+			_, err = resolveSchemaChoiceParticleWithOptions(model, owner, records, byName, visibleSources, simpleTypes, version, false, &pending)
+		case *schemaSequenceParticleInput:
+			_, err = resolveSchemaSequenceParticleWithOptions(model, owner, records, byName, visibleSources, simpleTypes, version, &pending)
+		default:
+			return nil, newSchemaBridgeInvariant(owner.loc, "excluded group owner has no choice or sequence")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	var excludedPending *schemaExcludedParticlePending
+	if deferred {
+		excludedPending = &pending
+	}
+	attributeUses, err := resolveSchemaAttributeUsesWithPending(body.attributeUses, owner, records, byName, visibleSources, simpleTypes, attributes, version, excludedPending, schemaDirectBodyTermCount(body))
 	if err != nil {
 		return nil, err
 	}
 	anyAttribute, err := schemaAnyAttributeResultFromInput(body.anyAttribute, owner)
 	if err != nil {
-		return nil, err
+		if !deferred || !schemaZeroOccurrenceMayOmitUnsupported(err) {
+			return nil, err
+		}
+		pending.stage(err, schemaDirectBodyTermCount(body)+1)
 	}
 	if body.anyAttribute != nil && body.anyAttribute.qnameConstraint.present &&
 		(body.anyAttribute.processContents != "strict" ||
@@ -7039,7 +7246,14 @@ func resolveSchemaComplexTypeDirectBody(
 		(body.anyAttribute.namespaceConstraint.variety != WildcardNamespaceConstraintNot ||
 			body.anyAttribute.namespaceConstraint.lexical == "##other" ||
 			body.anyAttribute.qnameConstraint.lexical != "" && !wildcardQNameOnlyExplicitTokens(body.anyAttribute.qnameConstraint.lexical)) {
-		return nil, newSchemaAnyAttributeUnsupported(body.anyAttribute.loc, version)
+		unsupported := newSchemaAnyAttributeUnsupported(body.anyAttribute.loc, version)
+		if !deferred {
+			return nil, unsupported
+		}
+		pending.stage(unsupported, schemaDirectBodyTermCount(body)+1)
+	}
+	if deferred {
+		return &schemaComplexTypeExcludedGroupBodyResult{pendingUnsupported: pending.err, pendingTerm: pending.termIndex}, nil
 	}
 	if particle != nil {
 		return &schemaComplexTypeDirectBodyResult{
@@ -7055,6 +7269,35 @@ func resolveSchemaComplexTypeDirectBody(
 		}, nil
 	}
 	return &schemaComplexTypeEmptyBodyResult{anyAttribute: anyAttribute}, nil
+}
+
+func schemaDirectBodyHasExcludedGroupReference(body *schemaComplexTypeDirectBodyInput) bool {
+	switch particle := body.particle.(type) {
+	case *schemaChoiceParticleInput:
+		for _, term := range particle.alternatives {
+			if _, ok := term.(*schemaExcludedGroupReferenceInput); ok {
+				return true
+			}
+		}
+	case *schemaSequenceParticleInput:
+		for _, term := range particle.particles {
+			if _, ok := term.(*schemaExcludedGroupReferenceInput); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func schemaDirectBodyTermCount(body *schemaComplexTypeDirectBodyInput) int {
+	switch particle := body.particle.(type) {
+	case *schemaChoiceParticleInput:
+		return len(particle.alternatives)
+	case *schemaSequenceParticleInput:
+		return len(particle.particles)
+	default:
+		return 0
+	}
 }
 
 func resolveSchemaComplexTypeAttributeOnlyBody(
@@ -7203,6 +7446,12 @@ func (resolver *schemaComplexTypeResolver) resolveRestrictionBody(
 				fmt.Sprintf("complex type restriction base %q prohibits restriction derivation", body.base.name),
 				[]Loc{completed.final.loc}, resolver.version,
 				fmt.Errorf("%w: restriction is prohibited by base final", errSchemaComplexTypeBaseUnsupported))
+		}
+		if _, deferred := completed.body.(*schemaComplexTypeExcludedGroupBodyResult); deferred {
+			if _, wildcardErr := schemaAnyAttributeResultFromInput(body.anyAttribute, owner); wildcardErr != nil {
+				return nil, wildcardErr
+			}
+			return &schemaComplexTypeExcludedGroupBodyResult{}, nil
 		}
 		baseWildcard, baseErr := resolver.restrictionBaseWildcard(completed.body, resolver.records[candidate].loc, body.base.loc)
 		if baseErr != nil {
@@ -7549,6 +7798,21 @@ func resolveSchemaAttributeUses(
 	attributes []schemaAttributeTypeResult,
 	version XSDVersion,
 ) ([]AttributeUse, error) {
+	return resolveSchemaAttributeUsesWithPending(inputs, owner, records, byName, visibleSources, simpleTypes, attributes, version, nil, 0)
+}
+
+func resolveSchemaAttributeUsesWithPending(
+	inputs []schemaAttributeUseInput,
+	owner schemaComponentRecord,
+	records []schemaComponentRecord,
+	byName map[QName][]int,
+	visibleSources map[SourceID][]SourceID,
+	simpleTypes schemaSimpleTypeResolution,
+	attributes []schemaAttributeTypeResult,
+	version XSDVersion,
+	pending *schemaExcludedParticlePending,
+	ownerTermCount int,
+) ([]AttributeUse, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}
@@ -7563,6 +7827,10 @@ func resolveSchemaAttributeUses(
 	for _, input := range inputs {
 		use, present, err := resolveSchemaAttributeUse(input, owner, records, byName, visibleSources, simpleTypes, attributes, version)
 		if err != nil {
+			if pending != nil && schemaZeroOccurrenceMayOmitUnsupported(err) {
+				pending.stage(err, ownerTermCount)
+				continue
+			}
 			return nil, err
 		}
 		if !present {
@@ -8733,34 +9001,14 @@ func (resolver *schemaComplexTypeResolver) resolveExtensionBase(
 	group bool,
 	derived Particle,
 	derivedUses []AttributeUse,
-) (schemaComplexTypeReferenceComponent, schemaAnyAttributeResult, error) {
+) (schemaComplexTypeReferenceComponent, schemaAnyAttributeResult, bool, error) {
 	owner := resolver.records[ownerIndex]
-	candidate, reference, err := resolveSchemaComplexTypeExtensionReference(
-		input,
-		owner,
-		resolver.records,
-		resolver.byName,
-		resolver.visibleSources,
-		resolver.version,
-	)
+	candidate, reference, base, err := resolver.resolveExtensionBaseFacts(input, ownerIndex)
 	if err != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, err
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, err
 	}
-	if resolver.state[candidate] == 1 {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, resolver.cycleDiagnostic(candidate, input.loc)
-	}
-	if resolveErr := resolver.resolve(candidate); resolveErr != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, resolveErr
-	}
-	base := resolver.results[candidate]
-	if !base.present || base.body == nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, newSchemaBridgeInvariant(
-			input.loc,
-			"extension base has no completed complex type result",
-		)
-	}
-	if finalErr := resolver.rejectExtensionFinal(base, reference.name, input.loc); finalErr != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, finalErr
+	if _, deferred := base.body.(*schemaComplexTypeExcludedGroupBodyResult); deferred {
+		return reference, schemaAnyAttributeResult{}, true, nil
 	}
 	var composed bool
 	var inherited schemaAnyAttributeResult
@@ -8808,11 +9056,43 @@ func (resolver *schemaComplexTypeResolver) resolveExtensionBase(
 		inherited, err = resolver.extensionBaseFacts(base.body, resolver.records[candidate].loc, input.loc)
 	}
 	if err != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, err
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, err
+	}
+	return reference, inherited, false, nil
+}
+
+func (resolver *schemaComplexTypeResolver) resolveExtensionBaseFacts(input schemaComplexTypeReferenceInput, ownerIndex int) (int, schemaComplexTypeReferenceComponent, schemaComplexTypeResult, error) {
+	owner := resolver.records[ownerIndex]
+	candidate, reference, err := resolveSchemaComplexTypeExtensionReference(
+		input,
+		owner,
+		resolver.records,
+		resolver.byName,
+		resolver.visibleSources,
+		resolver.version,
+	)
+	if err != nil {
+		return -1, schemaComplexTypeReferenceComponent{}, schemaComplexTypeResult{}, err
+	}
+	if resolver.state[candidate] == 1 {
+		return -1, schemaComplexTypeReferenceComponent{}, schemaComplexTypeResult{}, resolver.cycleDiagnostic(candidate, input.loc)
+	}
+	if resolveErr := resolver.resolve(candidate); resolveErr != nil {
+		return -1, schemaComplexTypeReferenceComponent{}, schemaComplexTypeResult{}, resolveErr
+	}
+	base := resolver.results[candidate]
+	if !base.present || base.body == nil {
+		return -1, schemaComplexTypeReferenceComponent{}, schemaComplexTypeResult{}, newSchemaBridgeInvariant(
+			input.loc,
+			"extension base has no completed complex type result",
+		)
+	}
+	if finalErr := resolver.rejectExtensionFinal(base, reference.name, input.loc); finalErr != nil {
+		return -1, schemaComplexTypeReferenceComponent{}, schemaComplexTypeResult{}, finalErr
 	}
 	reference.id = resolver.records[candidate].id
 	reference.hasID = true
-	return reference, inherited, nil
+	return candidate, reference, base, nil
 }
 
 // The authored base keeps its uses. Composition checks only the completed
@@ -9606,6 +9886,11 @@ func (resolver *schemaModelGroupResolver) visit(index int, incoming Loc) error {
 	var particle Particle
 	var err error
 	switch input := record.modelGroup.particle.(type) {
+	case *schemaAllParticleInput:
+		if input == nil {
+			return newSchemaBridgeInvariant(record.loc, "model group all particle input is nil")
+		}
+		particle, err = resolver.resolveAll(input, record)
 	case *schemaChoiceParticleInput:
 		if input == nil {
 			return newSchemaBridgeInvariant(record.loc, "model group choice particle input is nil")
@@ -9627,6 +9912,30 @@ func (resolver *schemaModelGroupResolver) visit(index int, incoming Loc) error {
 	resolver.stack = resolver.stack[:len(resolver.stack)-1]
 	resolver.incoming = resolver.incoming[:len(resolver.incoming)-1]
 	return nil
+}
+
+func (resolver *schemaModelGroupResolver) resolveAll(input *schemaAllParticleInput, owner schemaComponentRecord) (Particle, error) {
+	members := make([]Particle, 0, len(input.members))
+	for _, term := range input.members {
+		if group, ok := term.(*schemaModelGroupReferenceParticleInput); ok {
+			if _, err := resolver.resolveChoiceGroup(group, owner); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		member, ok := schemaElementParticleInputValue(term)
+		if !ok || member.reference == nil {
+			return nil, newSchemaBridgeInvariant(input.loc, "named all member is not an element reference")
+		}
+		particle, err := resolveSchemaElementReferenceParticle(member, owner, resolver.records, resolver.byName, resolver.visibleSources, resolver.version)
+		if err != nil {
+			return nil, err
+		}
+		if member.occurrences.mapsToParticle() {
+			members = append(members, particle)
+		}
+	}
+	return AllParticle{facts: &schemaAllParticle{loc: input.loc, occurrences: input.occurrences.clone(), members: members}}, nil
 }
 
 func (resolver *schemaModelGroupResolver) cycleDiagnostic(index int, closing Loc) error {
@@ -9927,10 +10236,11 @@ func resolveSchemaChoiceParticle(
 		simpleTypes,
 		version,
 		false,
+		nil,
 	)
 }
 
-//nolint:gocognit // Keep occurrence-sensitive choice resolution and duplicate checks together.
+//nolint:gocognit,funlen // Keep occurrence-sensitive choice resolution and duplicate checks together.
 func resolveSchemaChoiceParticleWithOptions(
 	input *schemaChoiceParticleInput,
 	owner schemaComponentRecord,
@@ -9940,11 +10250,21 @@ func resolveSchemaChoiceParticleWithOptions(
 	simpleTypes schemaSimpleTypeResolution,
 	version XSDVersion,
 	rejectDuplicateReferences bool,
+	pending *schemaExcludedParticlePending,
 ) (Particle, error) {
 	mapsToParticle := input.occurrences.mapsToParticle()
 	alternatives := make([]Particle, 0, len(input.alternatives))
 	seenReferences := make(map[QName]Loc)
-	for _, termInput := range input.alternatives {
+	for termIndex, termInput := range input.alternatives {
+		if excluded, ok := termInput.(*schemaExcludedGroupReferenceInput); ok {
+			if pending == nil || excluded == nil || excluded.reference == nil {
+				return nil, newSchemaBridgeInvariant(input.loc, "choice has an unexpected excluded group reference")
+			}
+			if _, err := schemaModelGroupReferenceTarget(excluded.reference, owner, records, byName, visibleSources, version); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		termOccurrences, err := schemaParticleTermInputOccurrences(termInput)
 		if err != nil {
 			return nil, err
@@ -9969,7 +10289,12 @@ func resolveSchemaChoiceParticleWithOptions(
 				return nil, precisionErr
 			}
 			if isPrecisionDecimal && mapsToParticle {
-				return nil, unsupportedChoicePrecisionDecimalParticle(input, version)
+				unsupported := unsupportedChoicePrecisionDecimalParticle(input, version)
+				if pending == nil {
+					return nil, unsupported
+				}
+				pending.stage(unsupported, termIndex)
+				continue
 			}
 		}
 		particle, err := resolveSchemaParticleTerm(
@@ -9984,6 +10309,10 @@ func resolveSchemaChoiceParticleWithOptions(
 		)
 		if err != nil {
 			if !mapsToParticle && schemaZeroOccurrenceMayOmitUnsupported(err) {
+				continue
+			}
+			if pending != nil && schemaZeroOccurrenceMayOmitUnsupported(err) {
+				pending.stage(err, termIndex)
 				continue
 			}
 			return nil, err
@@ -10004,6 +10333,9 @@ func resolveSchemaChoiceParticleWithOptions(
 		}
 		alternatives = append(alternatives, particle)
 	}
+	if pending != nil {
+		return nil, nil
+	}
 	if !mapsToParticle {
 		return nil, nil
 	}
@@ -10015,7 +10347,6 @@ func resolveSchemaChoiceParticleWithOptions(
 	return ChoiceParticle{facts: choice}, nil
 }
 
-//nolint:gocognit // Resolve the scoped nested choice before any sequence omission.
 func resolveSchemaSequenceParticle(
 	input *schemaSequenceParticleInput,
 	owner schemaComponentRecord,
@@ -10025,14 +10356,41 @@ func resolveSchemaSequenceParticle(
 	simpleTypes schemaSimpleTypeResolution,
 	version XSDVersion,
 ) (Particle, error) {
+	return resolveSchemaSequenceParticleWithOptions(input, owner, records, byName, visibleSources, simpleTypes, version, nil)
+}
+
+//nolint:gocognit,funlen // Resolve every scoped term before a private owner can be excluded.
+func resolveSchemaSequenceParticleWithOptions(
+	input *schemaSequenceParticleInput,
+	owner schemaComponentRecord,
+	records []schemaComponentRecord,
+	byName map[QName][]int,
+	visibleSources map[SourceID][]SourceID,
+	simpleTypes schemaSimpleTypeResolution,
+	version XSDVersion,
+	pending *schemaExcludedParticlePending,
+) (Particle, error) {
 	particles := make([]Particle, 0, len(input.particles))
-	for _, termInput := range input.particles {
+	for termIndex, termInput := range input.particles {
+		if excluded, ok := termInput.(*schemaExcludedGroupReferenceInput); ok {
+			if pending == nil || excluded == nil || excluded.reference == nil {
+				return nil, newSchemaBridgeInvariant(input.loc, "sequence has an unexpected excluded group reference")
+			}
+			if _, err := schemaModelGroupReferenceTarget(excluded.reference, owner, records, byName, visibleSources, version); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if choice, ok := termInput.(*schemaChoiceParticleInput); ok {
 			if choice == nil {
 				return nil, newSchemaBridgeInvariant(input.loc, "sequence has a nil nested choice input")
 			}
-			particle, err := resolveSchemaChoiceParticleWithOptions(choice, owner, records, byName, visibleSources, simpleTypes, version, true)
+			particle, err := resolveSchemaChoiceParticleWithOptions(choice, owner, records, byName, visibleSources, simpleTypes, version, true, nil)
 			if err != nil {
+				if pending != nil && schemaZeroOccurrenceMayOmitUnsupported(err) {
+					pending.stage(err, termIndex)
+					continue
+				}
 				return nil, err
 			}
 			if particle != nil {
@@ -10046,6 +10404,10 @@ func resolveSchemaSequenceParticle(
 			}
 			particle, err := resolveSchemaInlineExtensionNestedSequence(nested, owner, records, byName, visibleSources, simpleTypes, version)
 			if err != nil {
+				if pending != nil && schemaZeroOccurrenceMayOmitUnsupported(err) {
+					pending.stage(err, termIndex)
+					continue
+				}
 				return nil, err
 			}
 			if particle != nil {
@@ -10067,12 +10429,19 @@ func resolveSchemaSequenceParticle(
 			if !input.occurrences.mapsToParticle() && schemaZeroOccurrenceMayOmitUnsupported(err) {
 				continue
 			}
+			if pending != nil && schemaZeroOccurrenceMayOmitUnsupported(err) {
+				pending.stage(err, termIndex)
+				continue
+			}
 			return nil, err
 		}
 		if particle == nil {
 			continue
 		}
 		particles = append(particles, particle)
+	}
+	if pending != nil {
+		return nil, nil
 	}
 	if !input.occurrences.mapsToParticle() {
 		return nil, nil
@@ -10139,6 +10508,12 @@ func resolveSchemaAllParticle(
 	members := make([]Particle, 0, len(input.members))
 	seen := make(map[QName]Loc)
 	for _, termInput := range input.members {
+		if group, ok := termInput.(*schemaModelGroupReferenceParticleInput); ok {
+			if _, err := resolveSchemaModelGroupReferenceParticle(group, owner, records, byName, visibleSources, version); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		memberInput, ok := schemaElementParticleInputValue(termInput)
 		if !ok {
 			return nil, newSchemaBridgeInvariant(input.loc, "all member input is not an element")
@@ -10261,6 +10636,11 @@ func schemaParticleTermInputOccurrences(input schemaParticleTermInput) (particle
 			return particleOccurrenceRange{}, newSchemaBridgeInvariant(Loc{}, "particle term has a nil group reference input")
 		}
 		return term.occurrences, nil
+	case *schemaExcludedGroupReferenceInput:
+		if term == nil || term.reference == nil {
+			return particleOccurrenceRange{}, newSchemaBridgeInvariant(Loc{}, "particle term has a nil excluded group reference input")
+		}
+		return term.reference.occurrences, nil
 	default:
 		return particleOccurrenceRange{}, newSchemaBridgeInvariant(Loc{}, "particle term has an unknown input")
 	}
