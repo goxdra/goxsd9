@@ -567,7 +567,7 @@
 // nesting, other owners, and attributes combined with these forms reject.
 // Validation and generation reject the admitted extension.
 // Named sequences and their one nested choice retain explicitly typed built-in
-// or named atomic integer/string/token local elements with copied type facts,
+// or named effective atomic Boolean/decimal/integer/string/token local elements with copied type facts,
 // QName, source location, and exact bounds. Chameleon unprefixed named type
 // references adopt the effective namespace; standalone documents retain no
 // namespace. Differing types for one expanded name fail; unresolved attribution

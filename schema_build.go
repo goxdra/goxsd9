@@ -9813,7 +9813,7 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		return nil, err
 	}
 	if !namedModelGroupLocalTypeAllowed(resolved) {
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic integer/string/token families", resolver.version)
+		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic Boolean/decimal/integer/string/token families", resolver.version)
 	}
 	if !input.occurrences.mapsToParticle() {
 		return nil, nil
@@ -9837,17 +9837,20 @@ func namedModelGroupLocalTypeAllowed(resolved schemaElementTypeResult) bool {
 	if !resolved.hasTypeReference || resolved.typeReference.kind != SimpleTypeReferenceBuiltin && resolved.typeReference.kind != SimpleTypeReferenceNamed {
 		return false
 	}
+	if resolved.typeReference.atomicKind == schemaSimpleTypeAtomicUnknown {
+		_, boolean := resolved.typeReference.facets.(schemaBooleanFacetVariant)
+		return boolean
+	}
 	switch resolved.typeReference.atomicKind {
 	case schemaSimpleTypeAtomicString, schemaSimpleTypeAtomicNormalizedString,
 		schemaSimpleTypeAtomicToken, schemaSimpleTypeAtomicNMTOKEN,
-		schemaSimpleTypeAtomicInteger, schemaSimpleTypeAtomicLong,
+		schemaSimpleTypeAtomicDecimal, schemaSimpleTypeAtomicInteger, schemaSimpleTypeAtomicLong,
 		schemaSimpleTypeAtomicInt, schemaSimpleTypeAtomicShort,
 		schemaSimpleTypeAtomicByte, schemaSimpleTypeAtomicUnsignedLong,
 		schemaSimpleTypeAtomicNegativeInteger, schemaSimpleTypeAtomicNonNegativeInteger,
 		schemaSimpleTypeAtomicNonPositiveInteger, schemaSimpleTypeAtomicPositiveInteger:
 		return true
-	case schemaSimpleTypeAtomicUnknown, schemaSimpleTypeAtomicDecimal,
-		schemaSimpleTypeAtomicPrecisionDecimal, schemaSimpleTypeAtomicLanguage,
+	case schemaSimpleTypeAtomicUnknown, schemaSimpleTypeAtomicPrecisionDecimal, schemaSimpleTypeAtomicLanguage,
 		schemaSimpleTypeAtomicNCName, schemaSimpleTypeAtomicAnyURI,
 		schemaSimpleTypeAtomicID, schemaSimpleTypeAtomicQName:
 		return false
