@@ -38,8 +38,8 @@ errors prevent `Schema`.
 ## Schema model
 
 Typed globals retain identity constraints, XPath, scopes, `Loc`s, keyref targets.
-IDs/duplicates precede refs; unresolved/invisible/ambiguous targets yield
-`FailureResolution`; wrong-kind/field-count yield `FailureInvalid`.
+IDs/duplicates precede keyref `refer`; missing/invisible/ambiguous
+targets yield `FailureResolution`, wrong-kind/field-count `FailureInvalid`.
 
 Extensions/restrictions retain IDs/`Loc`s/wildcards. Named-base restrictions need
 completed particle-free, use-free bases. Derived namespace/process constraints
