@@ -3046,13 +3046,14 @@ func (*schemaModelGroupReferenceParticleInput) schemaComplexTypeParticleInput() 
 func (*schemaModelGroupReferenceParticleInput) schemaParticleTermInput()        {}
 
 type schemaElementParticleInput struct {
-	loc         Loc
-	name        QName
-	reference   *schemaElementReferenceInput
-	occurrences particleOccurrenceRange
-	nillable    bool
-	block       schemaBlockPolicy
-	typeInput   *schemaElementInput
+	loc              Loc
+	name             QName
+	reference        *schemaElementReferenceInput
+	occurrences      particleOccurrenceRange
+	nillable         bool
+	block            schemaBlockPolicy
+	typeInput        *schemaElementInput
+	inlineComplexLoc Loc
 }
 
 func (schemaElementParticleInput) schemaParticleTermInput() {}
@@ -3485,6 +3486,7 @@ type schemaBuildResolution struct {
 	elements     []schemaElementTypeResult
 }
 
+//nolint:gocognit // Keep conditional group proof and publication phase order together.
 func resolveSchemaBuildResults(
 	inputs []schemaDocumentInput,
 	edges []syntaxDocumentEdge,
@@ -3515,7 +3517,7 @@ func resolveSchemaBuildResults(
 		return schemaBuildResolution{}, err
 	}
 	if modelGroupResolution.interrupted {
-		proofLeaves, proofErr := collectSchemaGroupInputLeaves(records, byName, visibleSources, simpleTypes, version, true)
+		proofLeaves, proofErr := collectSchemaGroupInputLeaves(records, byName, visibleSources, simpleTypes, complexTypes, version, true)
 		if proofErr != nil {
 			return schemaBuildResolution{}, proofErr
 		}
@@ -3524,10 +3526,19 @@ func resolveSchemaBuildResults(
 		}
 		return schemaBuildResolution{}, modelGroupResolution.deferredUnsupported
 	}
+	if modelGroupResolution.deferredUnsupported != nil {
+		proofLeaves, proofErr := collectSchemaGroupInputLeaves(records, byName, visibleSources, simpleTypes, complexTypes, version, true)
+		if proofErr != nil {
+			return schemaBuildResolution{}, proofErr
+		}
+		if edcErr := validateSchemaGroupElementConsistency(proofLeaves, version); edcErr != nil {
+			return schemaBuildResolution{}, edcErr
+		}
+	}
 	modelGroups := modelGroupResolution.groups
 	elements, err := resolveSchemaElementTypes(records, byName, visibleSources, simpleTypes, complexTypes, version)
 	if err != nil {
-		return schemaBuildResolution{}, err
+		return schemaBuildResolution{}, schemaModelGroupLaterError(err, modelGroupResolution.deferredUnsupported)
 	}
 	elements, err = resolveSchemaElementSubstitutionGroups(
 		records,
@@ -3540,9 +3551,9 @@ func resolveSchemaBuildResults(
 		version,
 	)
 	if err != nil {
-		return schemaBuildResolution{}, err
+		return schemaBuildResolution{}, schemaModelGroupLaterError(err, modelGroupResolution.deferredUnsupported)
 	}
-	if err := validateSchemaModelGroupLocalOverlaps(records, byName, visibleSources, simpleTypes, version); err != nil {
+	if err := validateSchemaModelGroupLocalOverlaps(records, byName, visibleSources, simpleTypes, complexTypes, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
 	if err := validateSchemaModelGroupReferenceChoices(records, modelGroups, elements, version); err != nil {
@@ -3558,6 +3569,17 @@ func resolveSchemaBuildResults(
 		modelGroups:  modelGroups,
 		elements:     elements,
 	}, nil
+}
+
+func schemaModelGroupLaterError(err, deferred error) error {
+	if deferred == nil {
+		return err
+	}
+	var diagnostic Diagnostic
+	if errors.As(err, &diagnostic) && diagnostic.Class() != FailureInternal {
+		return deferred
+	}
+	return err
 }
 
 func schemaSourceNamespaces(inputs []schemaDocumentInput) map[SourceID]string {

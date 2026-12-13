@@ -2655,6 +2655,9 @@ func schemaNamedModelGroupTermInput(child *syntaxElement, facts schemaDocumentFa
 		return nil, err
 	}
 	if allowLocal && element.reference == nil {
+		if inlineComplex := inlineComplexTypeChild(child); inlineComplex != nil {
+			element.inlineComplexLoc = inlineComplex.loc
+		}
 		if err := adoptNamedModelGroupLocalType(child, &element, facts); err != nil {
 			return nil, err
 		}
@@ -9780,11 +9783,16 @@ func (resolver *schemaModelGroupResolver) resolveSequenceTerm(term schemaParticl
 }
 
 func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElementParticleInput, owner schemaComponentRecord) (Particle, error) { //nolint:gocognit // Resolve/omit each local type form before constructing an immutable particle.
+	if !input.inlineComplexLoc.IsZero() {
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.inlineComplexLoc, "named model-group inline local element types are not implemented", resolver.version))
+		return nil, nil
+	}
 	if input.typeInput == nil {
 		if !input.occurrences.mapsToParticle() {
 			return nil, nil
 		}
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.loc, "untyped named model-group local elements are not implemented", resolver.version)
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.loc, "untyped named model-group local elements are not implemented", resolver.version))
+		return nil, nil
 	}
 	if input.typeInput.inlineSimpleType != nil {
 		if resolver.simpleTypes.resolver == nil {
@@ -9792,12 +9800,17 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		}
 		_, err := resolver.simpleTypes.resolver.resolveInput(input.typeInput.inlineSimpleType, input.typeInput.typeLoc, true, owner.id.Source(), resolver.version)
 		if err != nil {
-			return nil, versionDefaultNamedModelGroupSyntaxUnsupported(err, resolver.version)
+			err = versionDefaultNamedModelGroupSyntaxUnsupported(err, resolver.version)
+			if resolver.deferLocalUnsupported(err) {
+				return nil, nil
+			}
+			return nil, err
 		}
 		if !input.occurrences.mapsToParticle() {
 			return nil, nil
 		}
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "inline named model-group local element types are not implemented", resolver.version)
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "inline named model-group local element types are not implemented", resolver.version))
+		return nil, nil
 	}
 	if name := input.typeInput.declaredType; name.Namespace() != xsdNamespaceURI {
 		candidates := resolver.byName[name]
