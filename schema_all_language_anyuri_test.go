@@ -232,7 +232,6 @@ func TestDirectAllLanguageAnyURIExcludedShapes(t *testing.T) {
 				for _, owner := range []struct{ name, body, primary string }{
 					{"choice", `<xs:complexType name="Record"><xs:choice><xs:element name="v" type="` + target.qname + `"/></xs:choice></xs:complexType>`, `type="` + target.qname + `"`},
 					{"sequence", `<xs:complexType name="Record"><xs:sequence><xs:element name="v" type="` + target.qname + `"/></xs:sequence></xs:complexType>`, `type="` + target.qname + `"`},
-					{"named group sequence", `<xs:group name="Fields"><xs:sequence><xs:element name="v" type="` + target.qname + `"/></xs:sequence></xs:group><xs:complexType name="Record"><xs:group ref="r:Fields"/></xs:complexType>`, `type="` + target.qname + `"`},
 					{"inline all owner", `<xs:element name="root"><xs:complexType><xs:all><xs:element name="v" type="` + target.qname + `"/></xs:all></xs:complexType></xs:element>`, `<xs:all>`},
 					{"extension all owner", `<xs:complexType name="Base"/><xs:complexType name="Record"><xs:complexContent><xs:extension base="r:Base"><xs:all><xs:element name="v" type="` + target.qname + `"/></xs:all></xs:extension></xs:complexContent></xs:complexType>`, `<xs:extension`},
 				} {

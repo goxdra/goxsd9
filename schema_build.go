@@ -5517,10 +5517,11 @@ const (
 	schemaScalarTypeGlobalElement schemaScalarTypeScope = iota + 1
 	schemaScalarTypeLocalParticle
 	schemaScalarTypeLocalDirectAll
+	schemaScalarTypeLocalNamedGroup
 )
 
 func (scope schemaScalarTypeScope) isLocalParticle() bool {
-	return scope == schemaScalarTypeLocalParticle || scope == schemaScalarTypeLocalDirectAll
+	return scope == schemaScalarTypeLocalParticle || scope == schemaScalarTypeLocalDirectAll || scope == schemaScalarTypeLocalNamedGroup
 }
 
 func (scope schemaScalarTypeScope) allowsBoolean() bool {
@@ -6552,7 +6553,7 @@ func builtinStringSchemaScalarTypeAllowedInScope(local string, scope schemaScala
 		return allowDirectNamedComplexNormalizedString
 	}
 	if local == "language" || local == "anyURI" {
-		return scope == schemaScalarTypeLocalDirectAll
+		return scope == schemaScalarTypeLocalDirectAll || scope == schemaScalarTypeLocalNamedGroup
 	}
 	return local == "string" || local == "token" || local == "NMTOKEN"
 }
@@ -6609,7 +6610,7 @@ func rejectUnsupportedLocalScalarType(input *schemaElementInput, simpleType sche
 		}
 		return unsupportedLocalSchemaScalarType(input, version, complexTargetSuffix)
 	case schemaSimpleTypeAtomicLanguage, schemaSimpleTypeAtomicAnyURI:
-		return rejectUnsupportedDirectAllAtomicLanguageAnyURI(input, simpleType, scope, version, complexTargetSuffix)
+		return rejectUnsupportedLocalAtomicLanguageAnyURI(input, simpleType, scope, version, complexTargetSuffix)
 	case schemaSimpleTypeAtomicNCName,
 		schemaSimpleTypeAtomicID,
 		schemaSimpleTypeAtomicQName:
@@ -6642,8 +6643,8 @@ func rejectUnsupportedLocalScalarType(input *schemaElementInput, simpleType sche
 	return unsupportedSequencePrecisionDecimal(input, version)
 }
 
-func rejectUnsupportedDirectAllAtomicLanguageAnyURI(input *schemaElementInput, simpleType schemaSimpleTypeResult, scope schemaScalarTypeScope, version XSDVersion, context string) error {
-	if input.inlineSimpleType != nil || scope != schemaScalarTypeLocalDirectAll || simpleType.variety != SimpleTypeVarietyAtomicRestriction {
+func rejectUnsupportedLocalAtomicLanguageAnyURI(input *schemaElementInput, simpleType schemaSimpleTypeResult, scope schemaScalarTypeScope, version XSDVersion, context string) error {
+	if input.inlineSimpleType != nil || (scope != schemaScalarTypeLocalDirectAll && scope != schemaScalarTypeLocalNamedGroup) || simpleType.variety != SimpleTypeVarietyAtomicRestriction {
 		return unsupportedLocalSchemaScalarType(input, version, context)
 	}
 	_, ok := simpleType.facets.(schemaAtomicFacetVariant)
@@ -9806,7 +9807,7 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 	resolved, err := resolveSchemaScalarType(
 		input.typeInput, resolver.records, resolver.byName, resolver.visibleSources,
 		owner.id.Source(), resolver.simpleTypes, resolver.version,
-		"for named model-group local elements", schemaScalarTypeLocalParticle,
+		"for named model-group local elements", schemaScalarTypeLocalNamedGroup,
 		true, false, true, true,
 	)
 	if err != nil {
@@ -9846,9 +9847,12 @@ func namedModelGroupLocalTypeAllowed(resolved schemaElementTypeResult) bool {
 		schemaSimpleTypeAtomicNegativeInteger, schemaSimpleTypeAtomicNonNegativeInteger,
 		schemaSimpleTypeAtomicNonPositiveInteger, schemaSimpleTypeAtomicPositiveInteger:
 		return true
+	case schemaSimpleTypeAtomicLanguage, schemaSimpleTypeAtomicAnyURI:
+		_, facetFree := resolved.typeReference.facets.(schemaAtomicFacetVariant)
+		return facetFree && resolved.typeReference.variety == SimpleTypeVarietyAtomicRestriction
 	case schemaSimpleTypeAtomicUnknown, schemaSimpleTypeAtomicDecimal,
-		schemaSimpleTypeAtomicPrecisionDecimal, schemaSimpleTypeAtomicLanguage,
-		schemaSimpleTypeAtomicNCName, schemaSimpleTypeAtomicAnyURI,
+		schemaSimpleTypeAtomicPrecisionDecimal,
+		schemaSimpleTypeAtomicNCName,
 		schemaSimpleTypeAtomicID, schemaSimpleTypeAtomicQName:
 		return false
 	}

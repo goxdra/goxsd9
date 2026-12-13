@@ -237,7 +237,8 @@
 // Token/NMTOKEN current-state matrix: explicitly typed built-in or supported
 // named local particles in direct choices, sequences, and bounded
 // extensions are modeled and queryable. Named-group sequences and their one
-// nested choice query built-in/named effective token/NMTOKEN locals with copied
+// nested choice query built-in/named effective token/NMTOKEN and facet-free
+// language/anyURI locals with copied
 // facts; owning group refs reject both consumers at RefLoc. Direct xs:all models
 // built-in/named effective token/NMTOKEN locals; inline token/NMTOKEN locals remain excluded there,
 // and both consumers reject xs:all. Only non-extension default-occurrence
