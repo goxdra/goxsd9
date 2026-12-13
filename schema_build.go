@@ -2655,6 +2655,9 @@ func schemaNamedModelGroupTermInput(child *syntaxElement, facts schemaDocumentFa
 		return nil, err
 	}
 	if allowLocal && element.reference == nil {
+		if inlineComplex := inlineComplexTypeChild(child); inlineComplex != nil {
+			element.inlineComplexLoc = inlineComplex.loc
+		}
 		if err := adoptNamedModelGroupLocalType(child, &element, facts); err != nil {
 			return nil, err
 		}
@@ -9556,9 +9559,9 @@ func resolveSchemaModelGroups(
 	visibleSources map[SourceID][]SourceID,
 	simpleTypes schemaSimpleTypeResolution,
 	version XSDVersion,
-) ([]schemaModelGroupResult, error) {
+) (schemaModelGroupResolution, error) {
 	if len(simpleTypes.results) != len(records) || simpleTypes.byInput == nil {
-		return nil, newSchemaBridgeInvariant(Loc{}, "model group resolution has incomplete simple type results")
+		return schemaModelGroupResolution{}, newSchemaBridgeInvariant(Loc{}, "model group resolution has incomplete simple type results")
 	}
 	resolver := schemaModelGroupResolver{
 		records: records, byName: byName, visibleSources: visibleSources,
@@ -9571,22 +9574,35 @@ func resolveSchemaModelGroups(
 			continue
 		}
 		if err := resolver.visit(index, Loc{}); err != nil {
-			return nil, err
+			if resolver.deferredUnsupported != nil {
+				var diagnostic Diagnostic
+				if errors.As(err, &diagnostic) && diagnostic.Class() != FailureInternal {
+					return schemaModelGroupResolution{deferredUnsupported: resolver.deferredUnsupported, interrupted: true}, nil
+				}
+			}
+			return schemaModelGroupResolution{}, err
 		}
 	}
-	return resolver.results, nil
+	return schemaModelGroupResolution{groups: resolver.results, deferredUnsupported: resolver.deferredUnsupported}, nil
+}
+
+type schemaModelGroupResolution struct {
+	groups              []schemaModelGroupResult
+	deferredUnsupported error
+	interrupted         bool
 }
 
 type schemaModelGroupResolver struct {
-	records        []schemaComponentRecord
-	byName         map[QName][]int
-	visibleSources map[SourceID][]SourceID
-	simpleTypes    schemaSimpleTypeResolution
-	version        XSDVersion
-	results        []schemaModelGroupResult
-	states         []uint8
-	stack          []int
-	incoming       []Loc
+	records             []schemaComponentRecord
+	byName              map[QName][]int
+	visibleSources      map[SourceID][]SourceID
+	simpleTypes         schemaSimpleTypeResolution
+	version             XSDVersion
+	results             []schemaModelGroupResult
+	states              []uint8
+	stack               []int
+	incoming            []Loc
+	deferredUnsupported error
 }
 
 func (resolver *schemaModelGroupResolver) visit(index int, incoming Loc) error {
@@ -9767,11 +9783,16 @@ func (resolver *schemaModelGroupResolver) resolveSequenceTerm(term schemaParticl
 }
 
 func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElementParticleInput, owner schemaComponentRecord) (Particle, error) { //nolint:gocognit // Resolve/omit each local type form before constructing an immutable particle.
+	if !input.inlineComplexLoc.IsZero() {
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.inlineComplexLoc, "named model-group inline local element types are not implemented", resolver.version))
+		return nil, nil
+	}
 	if input.typeInput == nil {
 		if !input.occurrences.mapsToParticle() {
 			return nil, nil
 		}
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.loc, "untyped named model-group local elements are not implemented", resolver.version)
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.loc, "untyped named model-group local elements are not implemented", resolver.version))
+		return nil, nil
 	}
 	if input.typeInput.inlineSimpleType != nil {
 		if resolver.simpleTypes.resolver == nil {
@@ -9779,12 +9800,17 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		}
 		_, err := resolver.simpleTypes.resolver.resolveInput(input.typeInput.inlineSimpleType, input.typeInput.typeLoc, true, owner.id.Source(), resolver.version)
 		if err != nil {
-			return nil, versionDefaultNamedModelGroupSyntaxUnsupported(err, resolver.version)
+			err = versionDefaultNamedModelGroupSyntaxUnsupported(err, resolver.version)
+			if resolver.deferLocalUnsupported(err) {
+				return nil, nil
+			}
+			return nil, err
 		}
 		if !input.occurrences.mapsToParticle() {
 			return nil, nil
 		}
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "inline named model-group local element types are not implemented", resolver.version)
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "inline named model-group local element types are not implemented", resolver.version))
+		return nil, nil
 	}
 	if name := input.typeInput.declaredType; name.Namespace() != xsdNamespaceURI {
 		candidates := resolver.byName[name]
@@ -9810,15 +9836,30 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		true, false, true, true,
 	)
 	if err != nil {
+		if resolver.deferLocalUnsupported(err) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if !namedModelGroupLocalTypeAllowed(resolved) {
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic integer/string/token families", resolver.version)
+		resolver.deferLocalUnsupported(newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic Boolean/decimal/integer/string/token families", resolver.version))
+		return nil, nil
 	}
 	if !input.occurrences.mapsToParticle() {
 		return nil, nil
 	}
 	return newResolvedSchemaElementParticle(input, resolved), nil
+}
+
+func (resolver *schemaModelGroupResolver) deferLocalUnsupported(err error) bool {
+	var diagnostic Diagnostic
+	if !errors.As(err, &diagnostic) || diagnostic.Class() != FailureUnsupported {
+		return false
+	}
+	if resolver.deferredUnsupported == nil {
+		resolver.deferredUnsupported = err
+	}
+	return true
 }
 
 func versionDefaultNamedModelGroupSyntaxUnsupported(err error, version XSDVersion) error {
@@ -9837,17 +9878,20 @@ func namedModelGroupLocalTypeAllowed(resolved schemaElementTypeResult) bool {
 	if !resolved.hasTypeReference || resolved.typeReference.kind != SimpleTypeReferenceBuiltin && resolved.typeReference.kind != SimpleTypeReferenceNamed {
 		return false
 	}
+	if resolved.typeReference.atomicKind == schemaSimpleTypeAtomicUnknown {
+		_, boolean := resolved.typeReference.facets.(schemaBooleanFacetVariant)
+		return boolean
+	}
 	switch resolved.typeReference.atomicKind {
 	case schemaSimpleTypeAtomicString, schemaSimpleTypeAtomicNormalizedString,
 		schemaSimpleTypeAtomicToken, schemaSimpleTypeAtomicNMTOKEN,
-		schemaSimpleTypeAtomicInteger, schemaSimpleTypeAtomicLong,
+		schemaSimpleTypeAtomicDecimal, schemaSimpleTypeAtomicInteger, schemaSimpleTypeAtomicLong,
 		schemaSimpleTypeAtomicInt, schemaSimpleTypeAtomicShort,
 		schemaSimpleTypeAtomicByte, schemaSimpleTypeAtomicUnsignedLong,
 		schemaSimpleTypeAtomicNegativeInteger, schemaSimpleTypeAtomicNonNegativeInteger,
 		schemaSimpleTypeAtomicNonPositiveInteger, schemaSimpleTypeAtomicPositiveInteger:
 		return true
-	case schemaSimpleTypeAtomicUnknown, schemaSimpleTypeAtomicDecimal,
-		schemaSimpleTypeAtomicPrecisionDecimal, schemaSimpleTypeAtomicLanguage,
+	case schemaSimpleTypeAtomicUnknown, schemaSimpleTypeAtomicPrecisionDecimal, schemaSimpleTypeAtomicLanguage,
 		schemaSimpleTypeAtomicNCName, schemaSimpleTypeAtomicAnyURI,
 		schemaSimpleTypeAtomicID, schemaSimpleTypeAtomicQName:
 		return false

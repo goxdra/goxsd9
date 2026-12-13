@@ -5128,7 +5128,7 @@ func validateLocalElementParticle(element *syntaxElement, version XSDVersion, al
 				}
 			}
 			typeChildSeen = true
-			if mapsToParticle && !ownerOmitted && !candidate.present && (child.name.local != "simpleType" || !localInlineSimpleTypeAtomicRestriction(child)) {
+			if mapsToParticle && !ownerOmitted && !candidate.present && ((!strings.HasPrefix(model, "model-group ") && (child.name.local == "complexType" || !localInlineSimpleTypeAtomicRestriction(child))) || (child.name.local == "complexType" && !allowNamespacePolicy)) {
 				message := fmt.Sprintf("local element child <%s> is not implemented", child.name.local)
 				if model == "all" {
 					candidate.considerAtVersion(child.loc, message, version)
@@ -5164,6 +5164,9 @@ func validateLocalElementParticle(element *syntaxElement, version XSDVersion, al
 		return candidate, nil
 	}
 	if refSeen || typeSeen || typeChildSeen {
+		return candidate, nil
+	}
+	if strings.HasPrefix(model, "model-group ") {
 		return candidate, nil
 	}
 	candidate.considerAt(element.loc, fmt.Sprintf("local %s elements without declared types are not implemented", model))
@@ -6228,23 +6231,17 @@ func validateNamedModelGroupElementChild(child *syntaxElement, version XSDVersio
 		return nil
 	}
 	if allowLocal {
-		occurrences, err := schemaParticleOccurrenceRange(child, version)
-		if err != nil {
-			return err
-		}
-		if inline := inlineSimpleTypeChild(child); inline != nil {
-			return nil
-		}
 		if inline := inlineComplexTypeChild(child); inline != nil {
-			candidate.considerAtVersion(inline.loc, "named model-group inline local element types are not implemented", version)
+			occurrences, err := schemaParticleOccurrenceRange(child, version)
+			if err != nil {
+				return err
+			}
+			if !occurrences.mapsToParticle() {
+				candidate.considerAtVersion(inline.loc, "named model-group inline local element types are not implemented", version)
+			}
 			return nil
 		}
-		if len(syntaxAttributesByLocal(child, "type")) == 1 {
-			return nil
-		}
-		if !occurrences.mapsToParticle() {
-			return nil
-		}
+		return nil
 	}
 	candidate.considerAtVersion(child.loc, "named model-group "+model+" local element declarations are not implemented", version)
 	return nil

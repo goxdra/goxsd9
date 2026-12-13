@@ -38,8 +38,8 @@ errors prevent `Schema`.
 ## Schema model
 
 Typed globals retain identity constraints, XPath, scopes, `Loc`s, keyref targets.
-IDs/duplicates precede refs; unresolved/invisible/ambiguous targets yield
-`FailureResolution`; wrong-kind/field-count yield `FailureInvalid`.
+IDs/duplicates precede keyref `refer`; missing/invisible/ambiguous
+targets yield `FailureResolution`, wrong-kind/field-count `FailureInvalid`.
 
 Extensions/restrictions retain IDs/`Loc`s/wildcards. Named-base restrictions need
 completed particle-free, use-free bases. Derived namespace/process constraints
@@ -52,9 +52,10 @@ SimpleContent: base/type/use `Loc`s, nil particle; dependencies before owner gat
 Attribute-free named simpleContent queries facet-free language/anyURI; restrictions/consumers reject.
 Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; remaining extensions query-only.
 Syntax/policy/occurrences precede mapping; refs precede omission.
-Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
-Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
-Named-group choices reject element-ref substitution overlaps beside group refs; group-ref attribution unchecked. Atomic-local/opaque-ref facts: [contract](doc.go).
+Named direct choice/sequence/all, named-group sequence/nested-choice: matching
+`targetNamespace` admits Compatibility/Strict11; Strict10 unsupported;
+target/owner/form/ref invalid. Group Boolean/decimal query; Boolean facets unsupported.
+Named-group choices reject substitution overlaps beside group refs; group-ref attribution unchecked. [Contract](doc.go).
 Empty-base anonymous extensions admit ref-only choice, nested group/element-ref sequence, or both; bounds/order/targets/`Loc`s/wildcard persist.
 Broader nesting/direct groups/wildcards/locals/nested attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.
