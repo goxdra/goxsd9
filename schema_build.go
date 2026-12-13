@@ -8107,6 +8107,8 @@ func schemaNamedLocalQNameAttributeTypeSupported(reference schemaSimpleTypeRefer
 	switch body := owner.complexType.body.(type) {
 	case *schemaComplexTypeAttributeOnlyBodyInput:
 		return body != nil
+	case *schemaComplexTypeGroupedExtensionBodyInput:
+		return body != nil
 	case *schemaComplexTypeExtensionBodyInput:
 		return schemaNamedSequenceExtensionTokenFamilySupported(body)
 	case *schemaComplexTypeDirectBodyInput:
@@ -8764,6 +8766,16 @@ func (resolver *schemaComplexTypeResolver) resolveExtensionBase(
 					)
 				}
 			}
+			if err == nil {
+				if useLoc, found := schemaGroupedNamedQNameUseLoc(derivedUses); found {
+					err = resolver.unsupportedExtensionBase(
+						input.loc,
+						"QName uses over an inherited attribute base are not implemented",
+						[]Loc{resolver.records[candidate].loc, useLoc},
+						fmt.Errorf("%w: QName attribute-use composition", errSchemaComplexTypeBaseUnsupported),
+					)
+				}
+			}
 		}
 	}
 	if owner.complexType != nil && group && len(derivedUses) == 0 && !composed {
@@ -8816,6 +8828,19 @@ func schemaGroupedNamedBoundedUseLoc(uses []AttributeUse) (Loc, bool) {
 			continue
 		}
 		return local.Loc(), true
+	}
+	return Loc{}, false
+}
+
+func schemaGroupedNamedQNameUseLoc(uses []AttributeUse) (Loc, bool) {
+	for _, use := range uses {
+		local, ok := use.(LocalAttributeUse)
+		if !ok || local.facts == nil {
+			continue
+		}
+		if local.facts.typeReference.atomicKind == schemaSimpleTypeAtomicQName {
+			return local.Loc(), true
+		}
 	}
 	return Loc{}, false
 }

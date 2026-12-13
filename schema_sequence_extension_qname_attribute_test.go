@@ -381,7 +381,7 @@ func TestSequenceExtensionQNameFacetAndVisibility(t *testing.T) {
 func TestSequenceExtensionQNameExcludedOwners(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
 		for _, lexical := range []string{"xs:QName", "t:Child"} {
-			for _, shape := range []string{"attribute-only", "choice", "grouped", "anonymous"} {
+			for _, shape := range []string{"attribute-only", "choice", "anonymous"} {
 				t.Run(profile.name+"/"+lexical+"/"+shape, func(t *testing.T) {
 					root := sequenceAttributeExtensionSchema("1.0", "", `<xs:element ref="t:target"/>`, `<xs:attribute name="selected" type="`+lexical+`"/>`, "")
 					root = strings.Replace(root, `</xs:schema>`, sequenceQNameTypes()+`</xs:schema>`, 1)
@@ -390,9 +390,6 @@ func TestSequenceExtensionQNameExcludedOwners(t *testing.T) {
 						root = strings.Replace(root, `<xs:sequence><xs:element ref="t:target"/></xs:sequence>`, "", 1)
 					case "choice":
 						root = strings.Replace(root, `<xs:sequence><xs:element ref="t:target"/></xs:sequence>`, `<xs:choice><xs:element ref="t:target"/></xs:choice>`, 1)
-					case "grouped":
-						root = strings.Replace(root, `<xs:sequence><xs:element ref="t:target"/></xs:sequence>`, `<xs:group ref="t:Fields"/>`, 1)
-						root = strings.Replace(root, `</xs:schema>`, `<xs:group name="Fields"><xs:sequence><xs:element ref="t:target"/></xs:sequence></xs:group></xs:schema>`, 1)
 					case "anonymous":
 						root = strings.Replace(root, `<xs:complexType name="Derived">`, `<xs:element name="wrapper"><xs:complexType>`, 1)
 						root = strings.Replace(root, `</xs:complexContent></xs:complexType>`, `</xs:complexContent></xs:complexType></xs:element>`, 1)

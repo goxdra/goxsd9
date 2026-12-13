@@ -321,7 +321,6 @@ func TestQNameLocalAttributeExcludedOwners(t *testing.T) {
 	for _, profile := range tokenPolicyProfiles() {
 		for _, typeName := range []string{"xs:QName", "r:Alias"} {
 			for _, test := range []struct{ name, body string }{
-				{"grouped extension", `<xs:group name="G"><xs:sequence><xs:element name="item" type="xs:integer"/></xs:sequence></xs:group><xs:complexType name="Base"/><xs:complexType name="Record"><xs:complexContent><xs:extension base="r:Base"><xs:group ref="r:G"/><xs:attribute name="a" type="%s"/></xs:extension></xs:complexContent></xs:complexType>`},
 				{"anonymous empty", `<xs:element name="root"><xs:complexType><xs:attribute name="a" type="%s"/></xs:complexType></xs:element>`},
 				{"simple content", `<xs:complexType name="Record"><xs:simpleContent><xs:extension base="xs:string"><xs:attribute name="a" type="%s"/></xs:extension></xs:simpleContent></xs:complexType>`},
 			} {
