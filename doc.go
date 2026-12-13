@@ -416,9 +416,10 @@
 // Named complex owners with empty, direct choice, direct sequence, direct all, direct-group, grouped
 // extension, or direct-sequence extension bodies admit built-in or facet-free
 // named effective xs:ID local uses for queries.
-// Named empty, direct-choice, direct-sequence, direct-all, direct-group, grouped-extension, and
-// direct-sequence-extension owners also admit built-in
-// and facet-free named effective xs:QName local uses for queries.
+// Named empty, direct-choice, direct-sequence, direct-all, direct-group, and
+// direct-sequence-extension owners, plus named G0 grouped extensions over
+// supported empty/use-free bases, admit built-in and facet-free named effective
+// xs:QName local uses for queries.
 // Named empty, direct choice, direct sequence, and direct all owners admit
 // built-in and facet-free named effective xs:language and xs:anyURI local
 // declarations. Named direct-sequence extensions over supported use-free empty
