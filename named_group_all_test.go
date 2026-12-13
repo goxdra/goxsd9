@@ -449,6 +449,173 @@ func TestNamedAllSubstitutionOverlapBeforeOmission(t *testing.T) { //nolint:goco
 	}
 }
 
+//nolint:gocognit // Every direct owner shape must wait for the same member overlap check.
+func TestNamedAllExcludedOwnerWaitsForMemberOverlap(t *testing.T) {
+	for _, profile := range []struct {
+		name, version string
+		policy        LanguagePolicy
+		edition       XSDVersion
+	}{
+		{"Compatibility", "1.0", Compatibility, XSDVersion11},
+		{"Strict10", "1.0", Strict10, XSDVersion10},
+		{"Strict11", "1.1", Strict11, XSDVersion11},
+	} {
+		for _, memberCase := range []struct {
+			name, members, declarations, first, later string
+			related                                   []string
+		}{
+			{"duplicate", `<xs:element ref="g:v"/><xs:element ref="g:v"/>`, `<xs:element name="v" type="xs:string"/>`, `ref="g:v"`, `ref="g:v"`, []string{`ref="g:v"`, `<xs:element name="v"`}},
+			{"substitution", `<xs:element ref="g:head"/><xs:element ref="g:member"/>`, `<xs:element name="head" type="xs:integer"/><xs:element name="member" type="xs:integer" substitutionGroup="g:head"/>`, `ref="g:head"`, `ref="g:member"`, []string{`ref="g:head"`, `<xs:element name="head"`, `<xs:element name="member"`, `substitutionGroup="g:head"`}},
+		} {
+			for _, shape := range []struct{ name, open, close string }{
+				{"named sequence", `<xs:complexType name="Owner"><xs:sequence>`, `</xs:sequence></xs:complexType>`},
+				{"named choice", `<xs:complexType name="Owner"><xs:choice>`, `</xs:choice></xs:complexType>`},
+				{"inline sequence", `<xs:element name="root"><xs:complexType><xs:sequence>`, `</xs:sequence></xs:complexType></xs:element>`},
+				{"inline choice", `<xs:element name="root"><xs:complexType><xs:choice>`, `</xs:choice></xs:complexType></xs:element>`},
+			} {
+				for _, bounds := range []struct{ name, text string }{
+					{"default", ""},
+					{"zero", ` minOccurs="0" maxOccurs="0"`},
+				} {
+					t.Run(profile.name+"/"+memberCase.name+"/"+shape.name+"/"+bounds.name, func(t *testing.T) {
+						owner := shape.open + `<xs:group ref="g:G"` + bounds.text + `/>` + shape.close
+						root := namedAllRoot(profile.version, memberCase.members, memberCase.declarations, owner)
+						schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+						assertZeroSchema(t, schema)
+						d := requireDiagnostic(t, err)
+						primary := namedGroupChoiceLoc(t, root, memberCase.later)
+						if memberCase.name == "duplicate" {
+							primary = namedGroupLastLoc(t, root, memberCase.later)
+						}
+						wantRelated := make([]Loc, 0, len(memberCase.related))
+						for _, marker := range memberCase.related {
+							wantRelated = append(wantRelated, namedGroupChoiceLoc(t, root, marker))
+						}
+						if d.Class() != FailureInvalid || d.Code() != diagnosticSchemaGroupReferenceChoiceUPACode || d.Loc() != primary || d.SpecRef() != schemaGroupNonAmbiguousSpecRef(profile.edition) || !reflect.DeepEqual(d.Related(), wantRelated) || !errors.Is(err, errSchemaGroupReferenceChoiceUPA) {
+							t.Fatalf("overlap before owner exclusion = %s, related=%v, spec=%q, cause=%v", d, d.Related(), d.SpecRef(), err)
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+//nolint:gocognit // Derived bases retain the same member and base dependency order.
+func TestNamedAllExcludedOwnerDerivedBasePrecedence(t *testing.T) {
+	for _, profile := range []struct {
+		name, version string
+		policy        LanguagePolicy
+		edition       XSDVersion
+	}{
+		{"Compatibility", "1.0", Compatibility, XSDVersion11},
+		{"Strict10", "1.0", Strict10, XSDVersion10},
+		{"Strict11", "1.1", Strict11, XSDVersion11},
+	} {
+		for _, derivation := range []struct{ name, body string }{
+			{"extension", `<xs:complexType name="Derived"><xs:complexContent><xs:extension base="g:Base"/></xs:complexContent></xs:complexType>`},
+			{"restriction", `<xs:complexType name="Derived"><xs:complexContent><xs:restriction base="g:Base"><xs:anyAttribute namespace="##other" processContents="lax"/></xs:restriction></xs:complexContent></xs:complexType>`},
+		} {
+			for _, memberCase := range []struct{ name, members, declarations, later string }{
+				{"valid", `<xs:element ref="g:v"/>`, `<xs:element name="v" type="xs:string"/>`, ""},
+				{"duplicate", `<xs:element ref="g:v"/><xs:element ref="g:v"/>`, `<xs:element name="v" type="xs:string"/>`, `ref="g:v"`},
+				{"substitution", `<xs:element ref="g:head"/><xs:element ref="g:member"/>`, `<xs:element name="head" type="xs:integer"/><xs:element name="member" type="xs:integer" substitutionGroup="g:head"/>`, `ref="g:member"`},
+			} {
+				t.Run(profile.name+"/"+derivation.name+"/"+memberCase.name, func(t *testing.T) {
+					base := `<xs:complexType name="Base"><xs:sequence><xs:group ref="g:G" minOccurs="0" maxOccurs="0"/></xs:sequence></xs:complexType>`
+					root := namedAllRoot(profile.version, memberCase.members, memberCase.declarations, base+derivation.body)
+					schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+					assertZeroSchema(t, schema)
+					d := requireDiagnostic(t, err)
+					wantClass, wantCode, wantLoc, wantSpec, wantCause := FailureUnsupported, UnsupportedSchemaSyntaxCode, namedGroupChoiceLoc(t, root, `ref="g:G"`), schemaModelGroupReferenceSpecRef(profile.edition), errSchemaNamedAllTargetUnsupported
+					wantRelated := []Loc{namedGroupChoiceLoc(t, root, `<xs:group name="G"`)}
+					if memberCase.name == "duplicate" {
+						wantClass, wantCode, wantLoc, wantSpec, wantCause = FailureInvalid, diagnosticSchemaGroupReferenceChoiceUPACode, namedGroupLastLoc(t, root, `ref="g:v"`), schemaGroupNonAmbiguousSpecRef(profile.edition), errSchemaGroupReferenceChoiceUPA
+						wantRelated = []Loc{namedGroupChoiceLoc(t, root, `ref="g:v"`), namedGroupChoiceLoc(t, root, `<xs:element name="v"`)}
+					}
+					if memberCase.name == "substitution" {
+						wantClass, wantCode, wantLoc, wantSpec, wantCause = FailureInvalid, diagnosticSchemaGroupReferenceChoiceUPACode, namedGroupChoiceLoc(t, root, memberCase.later), schemaGroupNonAmbiguousSpecRef(profile.edition), errSchemaGroupReferenceChoiceUPA
+						wantRelated = []Loc{namedGroupChoiceLoc(t, root, `ref="g:head"`), namedGroupChoiceLoc(t, root, `<xs:element name="head"`), namedGroupChoiceLoc(t, root, `<xs:element name="member"`), namedGroupChoiceLoc(t, root, `substitutionGroup="g:head"`)}
+					}
+					if d.Class() != wantClass || d.Code() != wantCode || d.Loc() != wantLoc || d.SpecRef() != wantSpec || !reflect.DeepEqual(d.Related(), wantRelated) || !errors.Is(err, wantCause) {
+						t.Fatalf("derived base precedence = %s, related=%v, spec=%q, cause=%v", d, d.Related(), d.SpecRef(), err)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestNamedAllExcludedOwnerPreservesEarlierNonAllExit(t *testing.T) {
+	for _, profile := range []struct {
+		name, version string
+		policy        LanguagePolicy
+		edition       XSDVersion
+	}{
+		{"Compatibility", "1.0", Compatibility, XSDVersion11},
+		{"Strict10", "1.0", Strict10, XSDVersion10},
+		{"Strict11", "1.1", Strict11, XSDVersion11},
+	} {
+		for _, firstAll := range []bool{false, true} {
+			name, refs := "nonall first", `<xs:group ref="g:Other"/><xs:group ref="g:G"/>`
+			if firstAll {
+				name, refs = "all first", `<xs:group ref="g:G"/><xs:group ref="g:Other"/>`
+			}
+			t.Run(profile.name+"/"+name, func(t *testing.T) {
+				root := namedAllRoot(profile.version, `<xs:element ref="g:v"/><xs:element ref="g:v"/>`, `<xs:element name="v" type="xs:string"/><xs:group name="Other"><xs:choice/></xs:group>`, `<xs:complexType name="Owner"><xs:sequence>`+refs+`</xs:sequence></xs:complexType>`)
+				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+				assertZeroSchema(t, schema)
+				d := requireDiagnostic(t, err)
+				wantClass, wantCode, wantLoc, wantSpec, wantCause := FailureUnsupported, UnsupportedSchemaSyntaxCode, namedGroupChoiceLoc(t, root, `ref="g:Other"`), newSchemaSyntaxUnsupported(Loc{}, "").SpecRef(), ErrUnsupported
+				var wantRelated []Loc
+				if firstAll {
+					wantClass, wantCode, wantLoc, wantSpec, wantCause = FailureInvalid, diagnosticSchemaGroupReferenceChoiceUPACode, namedGroupLastLoc(t, root, `ref="g:v"`), schemaGroupNonAmbiguousSpecRef(profile.edition), errSchemaGroupReferenceChoiceUPA
+					wantRelated = []Loc{namedGroupChoiceLoc(t, root, `ref="g:v"`), namedGroupChoiceLoc(t, root, `<xs:element name="v"`)}
+				}
+				if d.Class() != wantClass || d.Code() != wantCode || d.Loc() != wantLoc || d.SpecRef() != wantSpec || !reflect.DeepEqual(d.Related(), wantRelated) || !errors.Is(err, wantCause) {
+					t.Fatalf("ordered excluded refs = %s, related=%v, spec=%q, cause=%v", d, d.Related(), d.SpecRef(), err)
+				}
+			})
+		}
+	}
+}
+
+func TestNamedAllExcludedOwnerMemberResolutionAndScalarGate(t *testing.T) {
+	for _, profile := range []struct {
+		name, version string
+		policy        LanguagePolicy
+		edition       XSDVersion
+	}{
+		{"Compatibility", "1.0", Compatibility, XSDVersion11},
+		{"Strict10", "1.0", Strict10, XSDVersion10},
+		{"Strict11", "1.1", Strict11, XSDVersion11},
+	} {
+		for _, test := range []struct {
+			name, members, declarations, marker, related, code, spec string
+			class                                                    FailureClass
+			cause                                                    error
+		}{
+			{"unresolved member", `<xs:element ref="g:missing" minOccurs="0" maxOccurs="0"/>`, "", `ref="g:missing"`, "", diagnosticSchemaElementReferenceUnresolvedCode, schemaElementReferenceSpecRef(profile.edition), FailureInvalid, errSchemaElementReferenceUnresolved},
+			{"anonymous scalar member", `<xs:element ref="g:v" minOccurs="0" maxOccurs="0"/>`, `<xs:element name="v"><xs:simpleType><xs:restriction base="xs:nonNegativeInteger"/></xs:simpleType></xs:element>`, `ref="g:v"`, `<xs:element name="v"`, UnsupportedSchemaSyntaxCode, schemaAllLimitedSpecRef(profile.edition), FailureUnsupported, errSchemaAllMemberScalar},
+		} {
+			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
+				owner := `<xs:complexType name="Owner"><xs:sequence><xs:group ref="g:G" minOccurs="0" maxOccurs="0"/></xs:sequence></xs:complexType>`
+				root := namedAllRoot(profile.version, test.members, test.declarations, owner)
+				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+				assertZeroSchema(t, schema)
+				d := requireDiagnostic(t, err)
+				var wantRelated []Loc
+				if test.related != "" {
+					wantRelated = []Loc{namedGroupChoiceLoc(t, root, test.related)}
+				}
+				if d.Class() != test.class || d.Code() != test.code || d.Loc() != namedGroupChoiceLoc(t, root, test.marker) || d.SpecRef() != test.spec || !reflect.DeepEqual(d.Related(), wantRelated) || !errors.Is(err, test.cause) {
+					t.Fatalf("member before owner exclusion = %s, related=%v, spec=%q, cause=%v", d, d.Related(), d.SpecRef(), err)
+				}
+			})
+		}
+	}
+}
+
 func TestNamedAllReferenceResolutionBeforeUnsupported(t *testing.T) {
 	for _, profile := range []struct {
 		name, version string

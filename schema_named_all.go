@@ -6,11 +6,11 @@ import (
 
 var errSchemaNamedAllTargetUnsupported = errors.New("reference to a named all group is not implemented")
 
-// validateSchemaExcludedGroupReferences runs after named-group DFS, before
-// complex-type completion can encounter the private excluded term.
+// The early pass preserves prior exits until the first all-target reference.
+// The late pass runs after named-all member dependencies and overlap checks.
 //
 //nolint:gocognit // Ordered owner and term traversal must select one diagnostic.
-func validateSchemaExcludedGroupReferences(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion) error {
+func validateSchemaExcludedGroupReferences(records []schemaComponentRecord, byName map[QName][]int, visibleSources map[SourceID][]SourceID, version XSDVersion, early bool) error {
 	for _, record := range records {
 		body, ok := record.complexTypeBody().(*schemaComplexTypeDirectBodyInput)
 		if !ok || body == nil {
@@ -37,6 +37,11 @@ func validateSchemaExcludedGroupReferences(records []schemaComponentRecord, byNa
 			index, err := schemaModelGroupReferenceTarget(ref, record, records, byName, visibleSources, version)
 			if err != nil {
 				return err
+			}
+			if early {
+				if _, all := records[index].modelGroup.particle.(*schemaAllParticleInput); all {
+					return nil
+				}
 			}
 			if _, all := records[index].modelGroup.particle.(*schemaAllParticleInput); all && ref.occurrences.mapsToParticle() {
 				diagnostic := newSchemaCompositionDiagnostic(ref.reference.loc, "named all group cannot occur in a direct sequence or choice")

@@ -6762,6 +6762,12 @@ type schemaComplexTypeBodyResult interface {
 	schemaComplexTypeBodyResult()
 }
 
+// schemaComplexTypeExcludedGroupBodyResult keeps an excluded owner private
+// while element and substitution dependencies are checked.
+type schemaComplexTypeExcludedGroupBodyResult struct{}
+
+func (*schemaComplexTypeExcludedGroupBodyResult) schemaComplexTypeBodyResult() {}
+
 type schemaComplexTypeDirectBodyResult struct {
 	particle      Particle
 	attributeUses []AttributeUse
@@ -6986,6 +6992,7 @@ func (resolver *schemaComplexTypeResolver) effectiveFinalPolicy(record schemaCom
 	return schemaComplexTypeFinalPolicyFromCanonicalDefault(defaultPolicy), nil
 }
 
+//nolint:gocognit // Keep body variant dispatch and deferred-base propagation together.
 func (resolver *schemaComplexTypeResolver) resolveBody(
 	input schemaComplexTypeBodyInput,
 	ownerIndex int,
@@ -7030,9 +7037,12 @@ func (resolver *schemaComplexTypeResolver) resolveBody(
 			return nil, reframeSchemaSimpleTypeBuildError(resolver.records, resolver.byName, err, resolver.version)
 		}
 		_, group := body.particle.(*schemaModelGroupReferenceParticleInput)
-		base, anyAttribute, err := resolver.resolveExtensionBase(body.base, ownerIndex, group, particle, attributeUses)
+		base, anyAttribute, deferred, err := resolver.resolveExtensionBase(body.base, ownerIndex, group, particle, attributeUses)
 		if err != nil {
 			return nil, err
+		}
+		if deferred {
+			return &schemaComplexTypeExcludedGroupBodyResult{}, nil
 		}
 		return &schemaComplexTypeExtensionBodyResult{
 			complexContentLoc: body.complexContentLoc,
@@ -7065,9 +7075,12 @@ func (resolver *schemaComplexTypeResolver) resolveGroupedExtensionBody(
 	if err != nil {
 		return nil, reframeSchemaSimpleTypeBuildError(resolver.records, resolver.byName, err, resolver.version)
 	}
-	base, anyAttribute, err := resolver.resolveExtensionBase(body.base, ownerIndex, true, grouped.particle, attributeUses)
+	base, anyAttribute, deferred, err := resolver.resolveExtensionBase(body.base, ownerIndex, true, grouped.particle, attributeUses)
 	if err != nil {
 		return nil, err
+	}
+	if deferred {
+		return &schemaComplexTypeExcludedGroupBodyResult{}, nil
 	}
 	var content schemaComplexTypeBodyResult = &schemaComplexTypeAttributeOnlyBodyResult{attributeUses: attributeUses}
 	if grouped.particle != nil {
@@ -7095,9 +7108,14 @@ func resolveSchemaComplexTypeDirectBody(
 	if body == nil || body.particle == nil {
 		return nil, newSchemaBridgeInvariant(owner.loc, "direct complex type body has no particle input")
 	}
-	particle, err := resolveSchemaComplexTypeParticle(body.particle, owner, records, byName, visibleSources, simpleTypes, version)
-	if err != nil {
-		return nil, err
+	deferred := schemaDirectBodyHasExcludedGroupReference(body)
+	var particle Particle
+	if !deferred {
+		resolved, err := resolveSchemaComplexTypeParticle(body.particle, owner, records, byName, visibleSources, simpleTypes, version)
+		if err != nil {
+			return nil, err
+		}
+		particle = resolved
 	}
 	attributeUses, err := resolveSchemaAttributeUses(body.attributeUses, owner, records, byName, visibleSources, simpleTypes, attributes, version)
 	if err != nil {
@@ -7115,6 +7133,9 @@ func resolveSchemaComplexTypeDirectBody(
 			body.anyAttribute.qnameConstraint.lexical != "" && !wildcardQNameOnlyExplicitTokens(body.anyAttribute.qnameConstraint.lexical)) {
 		return nil, newSchemaAnyAttributeUnsupported(body.anyAttribute.loc, version)
 	}
+	if deferred {
+		return &schemaComplexTypeExcludedGroupBodyResult{}, nil
+	}
 	if particle != nil {
 		return &schemaComplexTypeDirectBodyResult{
 			particle:      particle,
@@ -7129,6 +7150,24 @@ func resolveSchemaComplexTypeDirectBody(
 		}, nil
 	}
 	return &schemaComplexTypeEmptyBodyResult{anyAttribute: anyAttribute}, nil
+}
+
+func schemaDirectBodyHasExcludedGroupReference(body *schemaComplexTypeDirectBodyInput) bool {
+	switch particle := body.particle.(type) {
+	case *schemaChoiceParticleInput:
+		for _, term := range particle.alternatives {
+			if _, ok := term.(*schemaExcludedGroupReferenceInput); ok {
+				return true
+			}
+		}
+	case *schemaSequenceParticleInput:
+		for _, term := range particle.particles {
+			if _, ok := term.(*schemaExcludedGroupReferenceInput); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func resolveSchemaComplexTypeAttributeOnlyBody(
@@ -7277,6 +7316,12 @@ func (resolver *schemaComplexTypeResolver) resolveRestrictionBody(
 				fmt.Sprintf("complex type restriction base %q prohibits restriction derivation", body.base.name),
 				[]Loc{completed.final.loc}, resolver.version,
 				fmt.Errorf("%w: restriction is prohibited by base final", errSchemaComplexTypeBaseUnsupported))
+		}
+		if _, deferred := completed.body.(*schemaComplexTypeExcludedGroupBodyResult); deferred {
+			if _, wildcardErr := schemaAnyAttributeResultFromInput(body.anyAttribute, owner); wildcardErr != nil {
+				return nil, wildcardErr
+			}
+			return &schemaComplexTypeExcludedGroupBodyResult{}, nil
 		}
 		baseWildcard, baseErr := resolver.restrictionBaseWildcard(completed.body, resolver.records[candidate].loc, body.base.loc)
 		if baseErr != nil {
@@ -8807,7 +8852,7 @@ func (resolver *schemaComplexTypeResolver) resolveExtensionBase(
 	group bool,
 	derived Particle,
 	derivedUses []AttributeUse,
-) (schemaComplexTypeReferenceComponent, schemaAnyAttributeResult, error) {
+) (schemaComplexTypeReferenceComponent, schemaAnyAttributeResult, bool, error) {
 	owner := resolver.records[ownerIndex]
 	candidate, reference, err := resolveSchemaComplexTypeExtensionReference(
 		input,
@@ -8818,23 +8863,28 @@ func (resolver *schemaComplexTypeResolver) resolveExtensionBase(
 		resolver.version,
 	)
 	if err != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, err
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, err
 	}
 	if resolver.state[candidate] == 1 {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, resolver.cycleDiagnostic(candidate, input.loc)
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, resolver.cycleDiagnostic(candidate, input.loc)
 	}
 	if resolveErr := resolver.resolve(candidate); resolveErr != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, resolveErr
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, resolveErr
 	}
 	base := resolver.results[candidate]
 	if !base.present || base.body == nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, newSchemaBridgeInvariant(
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, newSchemaBridgeInvariant(
 			input.loc,
 			"extension base has no completed complex type result",
 		)
 	}
 	if finalErr := resolver.rejectExtensionFinal(base, reference.name, input.loc); finalErr != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, finalErr
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, finalErr
+	}
+	if _, deferred := base.body.(*schemaComplexTypeExcludedGroupBodyResult); deferred {
+		reference.id = resolver.records[candidate].id
+		reference.hasID = true
+		return reference, schemaAnyAttributeResult{}, true, nil
 	}
 	var composed bool
 	var inherited schemaAnyAttributeResult
@@ -8882,11 +8932,11 @@ func (resolver *schemaComplexTypeResolver) resolveExtensionBase(
 		inherited, err = resolver.extensionBaseFacts(base.body, resolver.records[candidate].loc, input.loc)
 	}
 	if err != nil {
-		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, err
+		return schemaComplexTypeReferenceComponent{}, schemaAnyAttributeResult{}, false, err
 	}
 	reference.id = resolver.records[candidate].id
 	reference.hasID = true
-	return reference, inherited, nil
+	return reference, inherited, false, nil
 }
 
 // The authored base keeps its uses. Composition checks only the completed

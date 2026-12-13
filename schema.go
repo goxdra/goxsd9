@@ -3514,7 +3514,7 @@ func resolveSchemaBuildResults(
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
-	if excludedErr := validateSchemaExcludedGroupReferences(records, byName, visibleSources, version); excludedErr != nil {
+	if excludedErr := validateSchemaExcludedGroupReferences(records, byName, visibleSources, version, true); excludedErr != nil {
 		return schemaBuildResolution{}, excludedErr
 	}
 	attributes, err := resolveSchemaAttributeTypes(records, simpleTypes, version)
@@ -3543,6 +3543,9 @@ func resolveSchemaBuildResults(
 		return schemaBuildResolution{}, err
 	}
 	if err := validateSchemaNamedAllMembers(records, byName, visibleSources, elements, version); err != nil {
+		return schemaBuildResolution{}, err
+	}
+	if err := validateSchemaExcludedGroupReferences(records, byName, visibleSources, version, false); err != nil {
 		return schemaBuildResolution{}, err
 	}
 	if err := validateSchemaNamedAllPlacements(records, byName, visibleSources, version); err != nil {
@@ -3890,6 +3893,8 @@ func completeSchemaComplexTypeBody(result schemaComplexTypeBodyResult, loc Loc) 
 		return nil, newSchemaBridgeInvariant(loc, "completed complex type has no body")
 	}
 	switch body := result.(type) {
+	case *schemaComplexTypeExcludedGroupBodyResult:
+		return nil, newSchemaBridgeInvariant(loc, "excluded group reference reached complex type completion")
 	case *schemaComplexTypeDirectBodyResult:
 		if body == nil || body.particle == nil {
 			return nil, newSchemaBridgeInvariant(loc, "direct complex type body has no particle")
