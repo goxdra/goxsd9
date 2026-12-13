@@ -4,14 +4,14 @@
 
 ```mermaid
 flowchart LR
-  A["Root byte stream"] --> B["XML/XSD syntax"]
+  A["Root bytes"] --> B["XML/XSD syntax"]
   B --> C["Discovery queue"]
   C --> D["Declarations and identities"]
   D --> E["Reference/derivation ordering"]
   E --> F["Constraints and facets"]
   F --> G["Immutable Schema"]
-  G --> H["Instance validator"]
-  G --> I["Go code generator"]
+  G --> H["Validator"]
+  G --> I["Go generator"]
 ```
 
 Identities precede references; slices order walks/output; no backpatching.
@@ -99,7 +99,7 @@ consumers reject. Nonempty block rejects.
 Named global direct choice/sequence `xs:any`: Compatibility/Strict11 negatives, `##defined`/`##definedSibling`, strict mixtures, QName-only negatives under lax/skip. Empty `namespace`+`notQName` admits strict/lax/skip. Membership before omission; negative lax/skip symbols, derivations/consumers reject.
 Named global direct choice/sequence `xs:anyAttribute`: Compatibility/Strict11 strict negatives admit `##defined`/QNames/mixtures; QName-only negatives admit lax/skip. Absent/positive admit strict QNames/`##defined`; empty admits empty `notQName`/`##defined`. Membership before publication; negative lax/skip symbols, derivations/consumers reject.
 Global-element anonymous complexType negative `xs:anyAttribute`: Compatibility/Strict11, empty default-1/1 sequence, no uses. `notQName` absent for omitted/strict/lax; absent/empty for skip. Strict10/broader owners/derivations/consumers reject.
-`openContent=none` excludes Strict10; named `xs:all` retains scalar refs; references to all groups reject.
+`openContent=none` excludes Strict10; named `xs:all`: built-in/named global scalar refs except precisionDecimal/NCName/ID/QName/inline/untyped; refs to all groups reject.
 Inline-complex `mixed/abstract/nillable=false/0` omit; true/1 reject. Untyped
 globals retain Boolean values/`Loc`s; malformed values retain causes.
 Compatibility/Strict11 omit `defaultAttributesApply`; Strict10/schema `defaultAttributes` reject.
