@@ -6,8 +6,8 @@ Parses XSD into immutable components or diagnostics.
 
 `NewResolvedSource`/`ParseSchema`/`Resolver` resolve XSD 1.0/1.1 graphs.
 `ParseSchemaWithPolicy` selects policy.
-Admitted typed globals retain authored identity constraints; consumers reject.
-Named complex/extension shapes query selected atomic scalars; attribute-free named simpleContent queries selected strings. Owner/base limits: [contract](doc.go).
+Typed globals retain authored identity constraints; consumers reject.
+Named complex/extension owners: selected scalars. Attribute-free named simpleContent: selected strings. Standalone named empty complexType: block; source `Loc`.
 
 `ValidateInstance(schema, sourceID, reader)` checks instances with
 built-in/named `xs:short`, `xs:int`, `xs:long`, `xs:unsignedLong`, and bounded

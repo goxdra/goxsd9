@@ -206,7 +206,7 @@ var (
 	errSchemaSubstitutionTypeUnsupported         = errors.New("substitution-group type derivation is not implemented")
 	errSchemaSubstitutionCycle                   = errors.New("substitution-group affiliations form a cycle")
 	errSchemaBlock                               = errors.New("schema block value is invalid")
-	errSchemaEmptyComplexBlockUnsupported        = errors.New("nonempty block on an empty complex type is not implemented")
+	errSchemaEmptyComplexBlockUnsupported        = errors.New("inherited nonempty block on an inline empty complex type is not implemented")
 	errSchemaAnyAttributeUnsupported             = errors.New("anyAttribute wildcard is not implemented")
 	errSchemaAnyParticleUnsupported              = errors.New("any wildcard particle is not implemented")
 	errSchemaWildcardQNameNamespace              = errors.New("wildcard notQName contains a QName outside the namespace constraint")
@@ -1972,7 +1972,7 @@ func schemaComplexTypeInputWithoutModel(
 	if anyAttribute != nil {
 		return nil, newSchemaAnyAttributeUnsupported(anyAttribute.loc, version)
 	}
-	if block.set == 0 {
+	if block.set == 0 || len(syntaxAttributesByLocal(element, "name")) == 1 {
 		return &schemaComplexTypeInput{
 			body:                    &schemaComplexTypeEmptyBodyInput{},
 			prohibitedSubstitutions: block,
@@ -1984,7 +1984,7 @@ func schemaComplexTypeInputWithoutModel(
 	}
 	diagnostic := newSchemaSyntaxUnsupportedForVersion(
 		loc,
-		"block facts for global complex types without a supported particle model are not implemented",
+		"inherited nonempty block on an inline empty complex type is not implemented",
 		version,
 	)
 	diagnostic.cause = errSchemaEmptyComplexBlockUnsupported
