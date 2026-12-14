@@ -50,8 +50,7 @@ wildcards, richer bodies, consumers are unsupported.
 Grouped/sequence IDs persist; ID/list/union and nested `inheritable` excluded.
 SimpleContent: base/type/use `Loc`s, nil particle; dependencies first. Boolean/string/integer/decimal, policy-gated `precisionDecimal`.
 Syntax/policy/occurrences precede mapping; refs precede omission.
-Named direct choice/sequence and named-group choice/nested-sequence/sequence/nested-choice locals match `targetNamespace`.
-Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
+Named-complex choice/sequence, named-group choice/nested-sequence/sequence/nested-choice: `targetNamespace` admitted by Compatibility/Strict11; Strict10 reports located unsupported edition mismatch; absent/mismatched owners, form/ref conflicts invalidate.
 Direct named-complex choices reject substitution overlaps; attribution unchecked. [Contract](doc.go).
 Named-group choice/nested-sequence/sequence/nested-choice built-in/named atomic string/normalizedString/token/NMTOKEN and integer locals retain existing effective facets; choice-side inline locals reject.
 Named-group sequence/nested-choice inline Boolean/integer/negativeInteger/decimal: facts/IDs/occurrences.
