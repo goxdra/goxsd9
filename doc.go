@@ -352,8 +352,9 @@
 // GenerateGo rejects global and local precisionDecimal targets, including
 // named-effective, inline, anonymous, and admitted extension shapes.
 // Supported local anonymous atomic restrictions are limited to
-// Boolean/integer/decimal/negativeInteger across direct choices/sequences
-// and bounded extensions; named direct xs:all admits all four as inline members.
+// Boolean/integer/decimal/negativeInteger across direct choices/sequences,
+// bounded extensions, and named-group direct sequences/one nested choice;
+// named direct xs:all admits all four as inline members.
 // Extension choices remain attribute-free, while direct-sequence extensions
 // may also have local uses. Local anonymous
 // Boolean/integer/decimal/negativeInteger restrictions remain queryable; bounded
