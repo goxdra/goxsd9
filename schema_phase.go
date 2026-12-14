@@ -6057,14 +6057,14 @@ func validateGroupGlobalChildren(parent *syntaxElement, children []*syntaxElemen
 	return candidate.err()
 }
 
-func validateNamedModelGroupChoice(element *syntaxElement, version XSDVersion) error { //nolint:gocognit // Keep lexical child order and one nested sequence admission together.
+func validateNamedModelGroupChoice(element *syntaxElement, version XSDVersion) error { //nolint:gocognit // Keep lexical child order and nested sequence admission together.
 	var candidate schemaChildUnsupportedCandidate
 	if err := validateSchemaParticleOccurrences(element, version); err != nil {
 		return err
 	}
 	for _, attribute := range element.attrs {
 		if attribute.name.namespace == "" && (attribute.name.local == "minOccurs" || attribute.name.local == "maxOccurs") {
-			return newSchemaCompositionDiagnostic(attribute.loc, "named model-group choice does not permit occurrence attributes")
+			return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(attribute.loc, "named model-group choice does not permit occurrence attributes"), schemaGroupParticleSpecRef(version))
 		}
 	}
 	if err := validateSchemaParticleAttributesWithOccurrencePolicy(element, &candidate, version, true); err != nil {
@@ -6077,7 +6077,6 @@ func validateNamedModelGroupChoice(element *syntaxElement, version XSDVersion) e
 	candidate.merge(versionNamedModelGroupCandidate(collectedCandidate, version))
 	annotationSeen := false
 	contentSeen := false
-	sequenceSeen := false
 	for _, child := range children {
 		handled, err := consumeGlobalSchemaAnnotation(child, &annotationSeen, &contentSeen)
 		if err != nil {
@@ -6090,11 +6089,6 @@ func validateNamedModelGroupChoice(element *syntaxElement, version XSDVersion) e
 			if err := stageSchemaCandidateError(&candidate, validateNamedModelGroupNestedSequence(child, version)); err != nil {
 				return err
 			}
-			if sequenceSeen {
-				candidate.considerAtVersion(child.loc, "multiple nested sequences in a named model-group choice are not implemented", version)
-				continue
-			}
-			sequenceSeen = true
 			continue
 		}
 		if err := validateNamedModelGroupChild(child, version, "choice", false, &candidate); err != nil {
@@ -6120,10 +6114,15 @@ func validateNamedModelGroupNestedSequence(element *syntaxElement, version XSDVe
 	return candidate.err()
 }
 
-func validateNamedModelGroupSequence(element *syntaxElement, version XSDVersion) error { //nolint:gocognit // Keep lexical child order and one nested choice admission together.
+func validateNamedModelGroupSequence(element *syntaxElement, version XSDVersion) error { //nolint:gocognit // Keep lexical child order and nested choice admission together.
 	var candidate schemaChildUnsupportedCandidate
 	if err := validateSchemaParticleOccurrences(element, version); err != nil {
 		return err
+	}
+	for _, attribute := range element.attrs {
+		if attribute.name.namespace == "" && (attribute.name.local == "minOccurs" || attribute.name.local == "maxOccurs") {
+			return schemaInvalidWithSpecRef(newSchemaCompositionDiagnostic(attribute.loc, "named model-group sequence does not permit occurrence attributes"), schemaGroupParticleSpecRef(version))
+		}
 	}
 	if err := validateSchemaParticleAttributes(element, &candidate, version); err != nil {
 		return err
@@ -6135,7 +6134,6 @@ func validateNamedModelGroupSequence(element *syntaxElement, version XSDVersion)
 	candidate.merge(versionNamedModelGroupCandidate(collectedCandidate, version))
 	annotationSeen := false
 	contentSeen := false
-	choiceSeen := false
 	for _, child := range children {
 		handled, err := consumeGlobalSchemaAnnotation(child, &annotationSeen, &contentSeen)
 		if err != nil {
@@ -6148,11 +6146,6 @@ func validateNamedModelGroupSequence(element *syntaxElement, version XSDVersion)
 			if err := stageSchemaCandidateError(&candidate, validateNamedModelGroupNestedChoice(child, version)); err != nil {
 				return err
 			}
-			if choiceSeen {
-				candidate.considerAtVersion(child.loc, "multiple nested choices in a named model-group sequence are not implemented", version)
-				continue
-			}
-			choiceSeen = true
 			continue
 		}
 		if err := validateNamedModelGroupChild(child, version, "sequence", true, &candidate); err != nil {

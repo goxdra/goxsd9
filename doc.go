@@ -23,7 +23,7 @@
 // Restrictions, list items, and union members may reference it. Direct,
 // named-typed, and inline atomic-restriction global elements are queryable;
 // list/union-typed global elements reject. Direct named-complex choices,
-// sequences, direct xs:all, and named-group sequences with their one nested choice
+// sequences, direct xs:all, and named-group sequences with nested choices
 // retain built-in and supported named effective
 // xs:normalizedString local element particles for queries, including inherited
 // string facets and exact occurrences. Other mapped nonzero placements reject
@@ -238,8 +238,8 @@
 // excluded. NCName instance validation and Go generation remain unsupported.
 // Token/NMTOKEN current-state matrix: explicitly typed built-in or supported
 // named local particles in direct choices, sequences, and bounded
-// extensions are modeled and queryable. Named-group sequences and their one
-// nested choice query built-in/named effective token/NMTOKEN locals with copied
+// extensions are modeled and queryable. Named-group sequences and their
+// nested choices query built-in/named effective token/NMTOKEN locals with copied
 // facts; owning group refs reject both consumers at RefLoc. Direct xs:all models
 // built-in/named effective token/NMTOKEN locals; inline token/NMTOKEN locals remain excluded there,
 // and both consumers reject xs:all. Only non-extension default-occurrence
@@ -353,7 +353,7 @@
 // named-effective, inline, anonymous, and admitted extension shapes.
 // Supported local anonymous atomic restrictions are limited to
 // Boolean/integer/decimal/negativeInteger across direct choices/sequences,
-// bounded extensions, and named-group direct sequences/one nested choice;
+// bounded extensions, and named-group direct sequences/nested choices;
 // named direct xs:all admits all four as inline members.
 // Extension choices remain attribute-free, while direct-sequence extensions
 // may also have local uses. Local anonymous
@@ -559,8 +559,10 @@
 // references retain ordered facts and TargetID. Named global model-group choices
 // and sequences admit direct, acyclic references to supported named choices or
 // sequences alongside element references. Their members remain opaque. A named
-// sequence may retain one nested choice. A named choice may retain one nested
-// sequence. Both keep supported element and group refs with exact bounds.
+// sequence may retain repeated nested choices. A named choice may retain repeated
+// reference-only nested sequences. Both keep supported element and group refs
+// with exact bounds. Completed repeated siblings require bounded attribution
+// proof; an opaque group-ref crossing that boundary remains unsupported.
 // A global element's anonymous complexContent extension over a supported named
 // empty-content base may retain one nested choice of global element refs, one
 // nested sequence of a default 1/1 group ref followed by an element ref, or
@@ -570,7 +572,7 @@
 // sequences, direct nested groups, wildcards, local declarations, deeper
 // nesting, other owners, and attributes combined with these forms reject.
 // Validation and generation reject the admitted extension.
-// Named sequences and their one nested choice retain explicitly typed built-in
+// Named sequences and their nested choices retain explicitly typed built-in
 // or named atomic integer/string/token local elements with copied type facts,
 // QName, source location, and exact bounds. Chameleon unprefixed named type
 // references adopt the effective namespace; standalone documents retain no

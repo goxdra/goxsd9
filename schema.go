@@ -3536,6 +3536,9 @@ func resolveSchemaBuildResults(
 	if err := validateSchemaModelGroupReferenceChoices(records, modelGroups, elements, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
+	if err := validateRepeatedNamedGroupSiblings(records, modelGroups, elements, version); err != nil {
+		return schemaBuildResolution{}, err
+	}
 	return schemaBuildResolution{
 		simpleTypes:  simpleTypes,
 		attributes:   attributes,
