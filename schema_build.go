@@ -1972,7 +1972,7 @@ func schemaComplexTypeInputWithoutModel(
 	if anyAttribute != nil {
 		return nil, newSchemaAnyAttributeUnsupported(anyAttribute.loc, version)
 	}
-	if block.set == 0 {
+	if block.set == 0 || len(syntaxAttributesByLocal(element, "name")) == 1 {
 		return &schemaComplexTypeInput{
 			body:                    &schemaComplexTypeEmptyBodyInput{},
 			prohibitedSubstitutions: block,

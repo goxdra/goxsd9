@@ -463,13 +463,13 @@
 // and named atomic uses, preserving group and inherited wildcard facts.
 // Inline/list/union, refs, values, other owners, validation, and generation
 // remain unsupported.
-// A named global complex type with an empty body also admits an effective-empty
-// block under Compatibility, Strict10, and Strict11. An explicit empty or
-// XML-whitespace-only block overrides even blockDefault="#all"; the empty set
-// retains the authored block Loc, while an inherited set retains blockDefault's
-// Loc, through ProhibitedSubstitutionsLoc. A nonempty effective block remains
-// unsupported at its policy attribute; malformed block values are invalid
-// there. A global element naming the empty type remains unsupported at @type
+// A named global complex type with an empty body retains effective extension
+// and restriction block methods under Compatibility, Strict10, and Strict11.
+// An explicit empty or XML-whitespace-only block overrides blockDefault;
+// ProhibitedSubstitutionsLoc points to the authored block or inherited default.
+// Inline empty complex types with inherited nonempty block remain unsupported;
+// authored inline block and malformed block values are invalid.
+// A global element naming the empty type remains unsupported at @type
 // before instance validation. GenerateGo rejects the admitted standalone
 // empty type; unrelated supported roots can still validate.
 // Strict10 rejects a second effective ID. Global ID refs, inline ID, ID
