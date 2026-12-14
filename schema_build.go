@@ -10156,12 +10156,12 @@ func resolveSchemaAllParticle(
 		if ownerOmitted {
 			continue
 		}
-		if declaration, ok := member.(ElementParticle); ok && (declaration.facts.typeReference.kind == SimpleTypeReferenceAnonymous || !schemaAllScalarAllowed(declaration.facts.typeReference)) {
+		if declaration, ok := member.(ElementParticle); ok && !schemaAllScalarAllowed(declaration.facts.typeReference) {
 			loc := memberInput.loc
 			if memberInput.typeInput != nil {
 				loc = memberInput.typeInput.typeLoc
 			}
-			diagnostic := newSchemaSyntaxUnsupportedForVersion(loc, "all member type is anonymous or outside supported integer, decimal, boolean, string, normalizedString, token, NMTOKEN, language, anyURI, negativeInteger, positiveInteger, nonPositiveInteger, nonNegativeInteger, long, int, short, byte, and unsignedLong scalars", version)
+			diagnostic := newSchemaSyntaxUnsupportedForVersion(loc, "all member type is outside supported integer, decimal, boolean, string, normalizedString, token, NMTOKEN, language, anyURI, negativeInteger, positiveInteger, nonPositiveInteger, nonNegativeInteger, long, int, short, byte, and unsignedLong scalars", version)
 			diagnostic.specRef = schemaAllLimitedSpecRef(version)
 			diagnostic.cause = errSchemaAllMemberScalar
 			return nil, diagnostic
@@ -10187,6 +10187,9 @@ func resolveSchemaAllParticle(
 func schemaAllScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 	if reference.variety != SimpleTypeVarietyAtomicRestriction {
 		return false
+	}
+	if reference.kind == SimpleTypeReferenceAnonymous {
+		return schemaAllAnonymousScalarAllowed(reference)
 	}
 	switch reference.atomicKind {
 	case schemaSimpleTypeAtomicString:
@@ -10218,6 +10221,17 @@ func schemaAllScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 		schemaSimpleTypeAtomicNCName, schemaSimpleTypeAtomicID,
 		schemaSimpleTypeAtomicQName:
 		return false
+	}
+	return false
+}
+
+func schemaAllAnonymousScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
+	if reference.atomicKind == schemaSimpleTypeAtomicInteger || reference.atomicKind == schemaSimpleTypeAtomicNegativeInteger || reference.atomicKind == schemaSimpleTypeAtomicDecimal {
+		return true
+	}
+	if reference.atomicKind == schemaSimpleTypeAtomicUnknown {
+		_, ok := reference.facets.(schemaBooleanFacetVariant)
+		return ok
 	}
 	return false
 }

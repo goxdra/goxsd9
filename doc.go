@@ -167,6 +167,8 @@
 // forms use the admission-then-absence rule under every policy.
 // A direct xs:all on a named complex type retains one immutable ordered
 // AllParticle member view of local integer/decimal/Boolean declarations,
+// including inline atomic Boolean/integer/negativeInteger/decimal restrictions
+// with already supported local digit facets and inherited effective facets,
 // built-in/named effective string/normalizedString/token/NMTOKEN/negativeInteger/
 // positiveInteger/nonPositiveInteger/nonNegativeInteger/long/int/short/byte/unsignedLong
 // declarations, built-in/facet-free named effective language/anyURI locals,

@@ -48,20 +48,21 @@ Negative/QName-constrained restriction comparisons remain unsupported.
 Missing bases, widening, final, cycles invalidate; missing derived
 wildcards, richer bodies, consumers are unsupported.
 Grouped/sequence IDs persist; ID/list/union and nested `inheritable` excluded.
-SimpleContent: base/type/use `Loc`s, nil particle; dependencies before owner gates. Boolean/string/integer/decimal, policy-gated `precisionDecimal`.
+SimpleContent: base/type/use `Loc`s, nil particle; dependencies first. Boolean/string/integer/decimal, policy-gated `precisionDecimal`.
 Attribute-free named simpleContent queries facet-free language/anyURI; restrictions/consumers reject.
 Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; remaining extensions query-only.
 Syntax/policy/occurrences precede mapping; refs precede omission.
 Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
 Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
-Named-group choices reject element-ref substitution overlaps beside group refs; group-ref attribution unchecked. Atomic-local/opaque-ref facts: [contract](doc.go).
-Empty-base anonymous extensions admit ref-only choice, nested group/element-ref sequence, or both; bounds/order/targets/`Loc`s/wildcard persist.
+Named-group choices reject substitution overlaps beside group refs; group attribution unchecked. Facts: [contract](doc.go).
+Empty-base anonymous extensions: ref-only choice, nested group/element-ref sequence, or both; bounds/order/targets/`Loc`s/wildcard persist.
 Broader nesting/direct groups/wildcards/locals/nested attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.
 Valid inline-simple/untyped `0/0` omits; broader nesting/wildcard/`all` reject. Cycles XSD3062; consumers reject at group `RefLoc`.
-Named complex direct `all`: ordered locals/refs/`Loc`s/bounds; 1.0 max≤1,
-1.1 repeats/outer `0/0`; built-in/facet-free named language/anyURI locals query;
-inline owners/anonymous members/consumers reject.
+Named direct `all`: ordered locals/refs, bounds/`Loc`; 1.0 max≤1,
+1.1 repeats/outer `0/0`; built-in/facet-free named language/anyURI;
+inline Boolean/integer/negativeInteger/decimal retain digit/inherited facets.
+Remaining anonymous members/inline owners/consumers reject.
 Models→ordered uses→base; `0/0`/prohibited omit; chameleons adopt; 1.1 `targetNamespace` matches.
 Compatibility/Strict11 omit false/0 local `inheritable` after owner checks; Strict10/true/1/refs reject.
 Direct-sequence: empty bases. Named grouped extensions: use-free
