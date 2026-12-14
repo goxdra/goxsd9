@@ -54,11 +54,13 @@ Direct/extension integer particles; named-direct sign restrictions. Built-in/nam
 Syntax/policy/occurrences precede mapping; refs precede omission.
 Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
 Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
-Named-group choices reject substitution overlaps beside group refs; group attribution unchecked. Facts: [contract](doc.go).
+Choices reject substitution overlaps; attribution unchecked. Facts: [contract](doc.go).
+Named-group sequence/nested-choice inline Boolean/integer/negativeInteger/decimal
+restrictions retain facts/IDs/occurrences.
 Empty-base anonymous extensions: ref-only choice, nested group/element-ref sequence, or both; bounds/order/targets/`Loc`s/wildcard persist.
 Broader nesting/direct groups/wildcards/locals/nested attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.
-Valid inline-simple/untyped `0/0` omits; broader nesting/wildcard/`all` reject. Cycles XSD3062; consumers reject at group `RefLoc`.
+`0/0` omits; broader nesting/wildcard/`all` reject. Cycles XSD3062; consumers reject at group `RefLoc`.
 Named `all`: ordered locals/refs, bounds/`Loc`; 1.0 max≤1,
 1.1 repeats/outer `0/0`; built-in/facet-free named language/anyURI;
 inline Boolean facet-free; integer/negativeInteger/decimal: local digits/inherited facets.

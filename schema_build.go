@@ -9784,9 +9784,8 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		if !input.occurrences.mapsToParticle() {
 			return nil, nil
 		}
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "inline named model-group local element types are not implemented", resolver.version)
 	}
-	if name := input.typeInput.declaredType; name.Namespace() != xsdNamespaceURI {
+	if name := input.typeInput.declaredType; input.typeInput.inlineSimpleType == nil && name.Namespace() != xsdNamespaceURI {
 		candidates := resolver.byName[name]
 		if len(candidates) > 0 {
 			visible, err := schemaVisibleCandidates(candidates, owner.id.Source(), resolver.records, resolver.visibleSources, input.typeInput.typeLoc)
@@ -9812,13 +9811,22 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 	if err != nil {
 		return nil, err
 	}
-	if !namedModelGroupLocalTypeAllowed(resolved) {
+	if input.typeInput.inlineSimpleType != nil && !namedModelGroupInlineLocalTypeAllowed(resolved.typeReference) {
+		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group inline local element type is outside the supported Boolean, integer, negativeInteger, and decimal restrictions", resolver.version)
+	}
+	if input.typeInput.inlineSimpleType == nil && !namedModelGroupLocalTypeAllowed(resolved) {
 		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic integer/string/token families", resolver.version)
 	}
 	if !input.occurrences.mapsToParticle() {
 		return nil, nil
 	}
 	return newResolvedSchemaElementParticle(input, resolved), nil
+}
+
+func namedModelGroupInlineLocalTypeAllowed(reference schemaSimpleTypeReferenceComponent) bool {
+	return reference.kind == SimpleTypeReferenceAnonymous &&
+		reference.variety == SimpleTypeVarietyAtomicRestriction &&
+		schemaAnonymousFourFamilyScalarAllowed(reference)
 }
 
 func versionDefaultNamedModelGroupSyntaxUnsupported(err error, version XSDVersion) error {
@@ -10189,7 +10197,7 @@ func schemaAllScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 		return false
 	}
 	if reference.kind == SimpleTypeReferenceAnonymous {
-		return schemaAllAnonymousScalarAllowed(reference)
+		return schemaAnonymousFourFamilyScalarAllowed(reference)
 	}
 	switch reference.atomicKind {
 	case schemaSimpleTypeAtomicString:
@@ -10225,7 +10233,7 @@ func schemaAllScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 	return false
 }
 
-func schemaAllAnonymousScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
+func schemaAnonymousFourFamilyScalarAllowed(reference schemaSimpleTypeReferenceComponent) bool {
 	if reference.atomicKind == schemaSimpleTypeAtomicInteger || reference.atomicKind == schemaSimpleTypeAtomicNegativeInteger || reference.atomicKind == schemaSimpleTypeAtomicDecimal {
 		return true
 	}
