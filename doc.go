@@ -556,13 +556,15 @@
 // Outside bounded variety sequences and selected element-reference forms above,
 // anonymous targets, substitution, nested, recursive, and broader forms are consumer
 // exclusions; query references retain their resolved facts. Direct model-group
-// references retain ordered facts and TargetID. Named global model-group choices
-// and sequences admit direct, acyclic references to supported named choices or
-// sequences alongside element references. Their members remain opaque. A named
-// sequence may retain repeated nested choices. A named choice may retain repeated
-// reference-only nested sequences. Both keep supported element and group refs
-// with exact bounds. Completed repeated siblings require bounded attribution
-// proof; an opaque group-ref crossing that boundary remains unsupported.
+// references retain ordered QName, TargetID, exact range, and Loc facts. Named
+// global model-group choices and sequences admit direct, acyclic references to
+// supported named choices or sequences alongside element refs; members stay
+// opaque. Repeated nested choices in a named sequence retain supported locals
+// and element refs but reject surviving group refs. Repeated reference-only
+// nested sequences in a named choice reject group refs reached in FIRST; a
+// group ref after a mandatory first child may remain queryable. Dependencies
+// precede 0/0 omission, and bounded attribution proof precedes publication.
+// Both consumers reject owning named-group refs at RefLoc.
 // A global element's anonymous complexContent extension over a supported named
 // empty-content base may retain one nested choice of global element refs, one
 // nested sequence of a default 1/1 group ref followed by an element ref, or

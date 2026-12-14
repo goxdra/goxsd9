@@ -2,9 +2,9 @@
 
 ## Library
 
-`NewResolvedSource`/`ParseSchema`/`Resolver` resolve XSD 1.0/1.1 graphs;
-`ParseSchemaWithPolicy` selects policy.
-Named complex/extension owners: selected scalars. Attribute-free named simpleContent: selected strings. Standalone named empty complexType: block; source `Loc`.
+XSD 1.0/1.1 graphs: `NewResolvedSource`/`ParseSchema`/`Resolver`;
+policy: `ParseSchemaWithPolicy`.
+Named complex/extension owners: selected scalars. Attribute-free named simpleContent: selected strings. Standalone named empty complexType: block/`Loc`.
 
 `ValidateInstance(schema, sourceID, reader)` checks instances with
 built-in/named `xs:short`, `xs:int`, `xs:long`, `xs:unsignedLong`, and bounded
@@ -19,11 +19,11 @@ Untyped global elements expose abstract/nillable facts/`Loc`s; consumers reject.
 Empty-base anonymous extensions: ref-only choices/nested group-ref/element-ref sequences; bounds/order/`Loc`s/wildcards persist, deeper nesting/attributes reject.
 Anonymous empty-base ref-sequences: built-in `xs:token`/`xs:anyURI`; consumers reject.
 Named/global-inline wildcard-only restrictions: ##any/##other/positive-set subsets of empty/use-free named bases; consumers reject.
-Named-group sequence: repeated local/ref nested choices;
-named-group choice: repeated ref-only nested sequences. Bounded attribution;
-opaque group-ref overlaps unsupported. Consumers reject owning group refs.
-Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
-direct ones: built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
+Named-group sequence: repeated nested choices, active opaque group refs unsupported;
+named-group choice: repeated ref-only nested sequences, FIRST group refs unsupported.
+Bounded attribution; consumers reject owning group refs.
+Named-complex choices/sequences: built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
+direct: built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
 `GenerateGo` supports eligible typed Boolean/integer/decimal global refs in
 default direct choices and integer/decimal refs in default direct sequences.
 Named choice/sequence and empty-base direct-sequence/grouped extensions query

@@ -105,6 +105,61 @@ func testRepeatedNestedOpaqueAndOmitted(t *testing.T, inner, namespace string, s
 	}
 }
 
+func TestRepeatedNamedGroupChoiceTrailingGroupReference(t *testing.T) { //nolint:gocognit // Public facts and the reached-FIRST control share one authored model.
+	for _, profile := range nestedGroupChoiceProfiles {
+		for _, firstBounds := range []struct{ name, bounds string }{{"mandatory", ""}, {"nullable", ` minOccurs="0"`}} {
+			t.Run(profile.name+"/"+firstBounds.name, func(t *testing.T) {
+				children := `<xs:sequence minOccurs="2" maxOccurs="18446744073709551616"><xs:element ref="g:first"/></xs:sequence>` +
+					`<xs:sequence minOccurs="0" maxOccurs="2"><xs:element ref="g:last"` + firstBounds.bounds + `/><xs:group ref="g:Target" minOccurs="1" maxOccurs="2"/></xs:sequence>`
+				root := nestedGroupSequenceSchema(profile.version, children)
+				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
+				if firstBounds.bounds != "" {
+					assertZeroSchema(t, schema)
+					diagnostic := requireDiagnostic(t, err)
+					if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Feature() != FeatureSchemaSyntax || diagnostic.Loc() != namedGroupChoiceLoc(t, root, `ref="g:Target" minOccurs="1"`) || !reflect.DeepEqual(diagnostic.Related(), []Loc{namedGroupChoiceLoc(t, root, `ref="g:first"`)}) || diagnostic.SpecRef() != schemaGroupNonAmbiguousSpecRef(profile.factVersion) || !errors.Is(err, ErrUnsupported) {
+						t.Fatalf("reached FIRST = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				outer := namedSequenceGroup(t, schema, "urn:nested-sequence", "Outer")
+				target := namedSequenceGroup(t, schema, "urn:nested-sequence", "Target")
+				choice, ok := outer.Particle().(ChoiceParticle)
+				if !ok || choice.Occurrences().String() != "1/1" || len(choice.Alternatives()) != 2 {
+					t.Fatalf("outer choice = %T %s", outer.Particle(), outer.Particle().Occurrences())
+				}
+				alternatives := choice.Alternatives()
+				first, firstOK := alternatives[0].(SequenceParticle)
+				second, secondOK := alternatives[1].(SequenceParticle)
+				if !firstOK || !secondOK || first.Occurrences().String() != "2/18446744073709551616" || second.Occurrences().String() != "0/2" || first.Loc() != namedGroupChoiceLoc(t, root, `<xs:sequence minOccurs="2"`) || second.Loc() != namedGroupChoiceLoc(t, root, `<xs:sequence minOccurs="0"`) {
+					t.Fatalf("nested sequences = %T/%T", alternatives[0], alternatives[1])
+				}
+				firstTerms := first.Particles()
+				secondTerms := second.Particles()
+				if len(firstTerms) != 1 || len(secondTerms) != 2 {
+					t.Fatalf("child order = %d/%d", len(firstTerms), len(secondTerms))
+				}
+				firstRef, firstOK := firstTerms[0].(ElementReferenceParticle)
+				secondRef, secondOK := secondTerms[0].(ElementReferenceParticle)
+				groupRef, groupOK := secondTerms[1].(ModelGroupReferenceParticle)
+				if !firstOK || !secondOK || !groupOK || firstRef.Ref() != mustTestQName(t, "urn:nested-sequence", "first") || secondRef.Ref() != mustTestQName(t, "urn:nested-sequence", "last") || firstRef.Occurrences().String() != "1/1" || secondRef.Occurrences().String() != "1/1" || firstRef.RefLoc() != namedGroupChoiceLoc(t, root, `ref="g:first"`) || secondRef.RefLoc() != namedGroupChoiceLoc(t, root, `ref="g:last"`) {
+					t.Fatalf("leading refs = %T/%T", firstTerms[0], secondTerms[0])
+				}
+				if groupRef.Ref() != target.Name() || groupRef.TargetID() != target.ID() || groupRef.Occurrences().String() != "1/2" || groupRef.RefLoc() != namedGroupChoiceLoc(t, root, `ref="g:Target" minOccurs="1"`) {
+					t.Fatalf("trailing group ref = %v", groupRef)
+				}
+				alternatives[0] = nil
+				secondTerms[1] = nil
+				if choice.Alternatives()[0] == nil || second.Particles()[1] == nil {
+					t.Fatal("returned particle slices mutated completed facts")
+				}
+			})
+		}
+	}
+}
+
 func TestRepeatedNamedGroupSiblingsPublicFacts(t *testing.T) { //nolint:gocognit // The public query checks authored order, identity, exact ranges, locations, and copy isolation.
 	for _, profile := range nestedGroupChoiceProfiles {
 		for _, shape := range []struct {
