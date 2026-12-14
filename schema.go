@@ -4369,6 +4369,19 @@ func allocateSchemaSimpleTypeNodeIDsForRecord(
 			return err
 		}
 	}
+	if record.modelGroup != nil {
+		if sequence, ok := record.modelGroup.particle.(*schemaSequenceParticleInput); ok && sequence != nil {
+			for _, term := range sequence.particles {
+				terms := []schemaParticleTermInput{term}
+				if choice, ok := term.(*schemaChoiceParticleInput); ok && choice != nil {
+					terms = choice.alternatives
+				}
+				if err := allocateSchemaSimpleTypeNodeIDsInParticleTerms(terms, record.id.Source(), nextBySource, seen); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	for _, attributeUse := range schemaComplexTypeAttributeUseInputs(record.complexTypeBody()) {
 		if attributeUse.inlineSimple == nil {
 			continue

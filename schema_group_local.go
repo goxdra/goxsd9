@@ -8,6 +8,8 @@ type schemaGroupLeaf struct {
 	loc          Loc
 	local        bool
 	reference    bool
+	anonymousID  SimpleTypeID
+	anonymous    bool
 }
 
 // validateSchemaModelGroupLocalOverlaps keeps newly admitted local declarations
@@ -51,7 +53,7 @@ func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaCompo
 		return nil
 	}
 	if first.name == later.name {
-		if !first.declaredType.IsZero() && !later.declaredType.IsZero() && first.declaredType != later.declaredType {
+		if schemaGroupLeavesHaveInconsistentTypes(first, later) {
 			return newSchemaGroupElementConsistencyDiagnostic(later, first, version)
 		}
 		return newSchemaGroupOverlapDiagnostic(later, first, version)
@@ -61,6 +63,16 @@ func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaCompo
 		return newSchemaGroupOverlapDiagnostic(later, first, version)
 	}
 	return nil
+}
+
+func schemaGroupLeavesHaveInconsistentTypes(first, later schemaGroupLeaf) bool {
+	if !first.declaredType.IsZero() && !later.declaredType.IsZero() && first.declaredType != later.declaredType {
+		return true
+	}
+	if !first.anonymous && !later.anonymous {
+		return false
+	}
+	return !first.anonymous || !later.anonymous || first.anonymousID != later.anonymousID
 }
 
 func schemaGroupParticleHasLocal(particle Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, cache map[ComponentID]bool) bool {
@@ -104,7 +116,16 @@ func walkSchemaGroupLeaves(particle Particle, records []schemaComponentRecord, g
 		if term.facts == nil {
 			return newSchemaBridgeInvariant(Loc{}, "model-group local element has no facts")
 		}
-		return visit(schemaGroupLeaf{name: term.Name(), declaredType: term.DeclaredType(), loc: schemaGroupLeafLoc(term.Loc(), via), local: true})
+		leaf := schemaGroupLeaf{name: term.Name(), declaredType: term.DeclaredType(), loc: schemaGroupLeafLoc(term.Loc(), via), local: true}
+		if reference, ok := term.TypeReference(); ok && reference.IsAnonymous() {
+			id, hasID := reference.AnonymousID()
+			if !hasID || id.IsZero() {
+				return newSchemaBridgeInvariant(term.Loc(), "model-group anonymous local element has no type node identity")
+			}
+			leaf.anonymousID = id
+			leaf.anonymous = true
+		}
+		return visit(leaf)
 	case ElementReferenceParticle:
 		if term.facts == nil {
 			return newSchemaBridgeInvariant(Loc{}, "model-group element reference has no facts")

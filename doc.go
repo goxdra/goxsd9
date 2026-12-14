@@ -352,8 +352,9 @@
 // GenerateGo rejects global and local precisionDecimal targets, including
 // named-effective, inline, anonymous, and admitted extension shapes.
 // Supported local anonymous atomic restrictions are limited to
-// Boolean/integer/decimal/negativeInteger across direct choices/sequences
-// and bounded extensions; named direct xs:all admits all four as inline members.
+// Boolean/integer/decimal/negativeInteger across direct choices/sequences,
+// bounded extensions, and named-group direct sequences/one nested choice;
+// named direct xs:all admits all four as inline members.
 // Extension choices remain attribute-free, while direct-sequence extensions
 // may also have local uses. Local anonymous
 // Boolean/integer/decimal/negativeInteger restrictions remain queryable; bounded
@@ -574,11 +575,14 @@
 // QName, source location, and exact bounds. Chameleon unprefixed named type
 // references adopt the effective namespace; standalone documents retain no
 // namespace. Differing types for one expanded name fail; unresolved attribution
-// is explicitly unsupported. Valid inline
-// simple and untyped 0/0 leaves omit after checks. Inline resolver errors,
-// including unsupported members, block omission. Deeper anonymous
-// compositors, nonzero inline/untyped locals, and broader model-group
-// references remain unsupported.
+// is explicitly unsupported. Inline anonymous Boolean/integer/negativeInteger/
+// decimal atomic restrictions with the existing facet subset retain base,
+// effective facets, locations, and anonymous node IDs without a component ID
+// or Walk entry. Inline simple 0/0 leaves omit only after supported semantic
+// resolution; untyped 0/0 leaves omit after their checks. Invalid base/facet
+// dependencies, policy failures, and unsupported resolver/facet exits diagnose
+// before omission and publish no Schema. Other nonzero inline kinds,
+// untyped locals, deeper compositors, and broader model-group references reject.
 // Direct/indirect named-group cycles fail schema admission with invalid XSD3062
 // at the closing ref and related path; no Schema is published. Reference targets
 // are resolved and traversed before an effective 0/0 term is omitted.
