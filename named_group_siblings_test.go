@@ -599,6 +599,35 @@ func TestRepeatedNamedGroupDistinctAnonymousTypeIdentity(t *testing.T) {
 	}
 }
 
+func TestRepeatedNamedGroupEffectiveTypeGraphVisibility(t *testing.T) {
+	for _, profile := range nestedGroupChoiceProfiles {
+		for _, edge := range []struct {
+			name, rootNamespace, childNamespace, directive string
+		}{
+			{"include", "urn:siblings", ` targetNamespace="urn:siblings"`, `<xs:include schemaLocation="child.xsd"/>`},
+			{"import", "urn:root", ` targetNamespace="urn:siblings"`, `<xs:import namespace="urn:siblings" schemaLocation="child.xsd"/>`},
+			{"chameleon", "urn:siblings", "", `<xs:include schemaLocation="child.xsd"/>`},
+		} {
+			t.Run(profile.name+"/"+edge.name, func(t *testing.T) {
+				rootText := `<xs:schema xmlns:xs="` + testXSDNamespace + `" targetNamespace="` + edge.rootNamespace + `" version="` + profile.version + `">` + edge.directive + `</xs:schema>`
+				child := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:g="urn:siblings"` + edge.childNamespace + ` elementFormDefault="qualified" version="` + profile.version + `"><xs:group name="Outer"><xs:sequence><xs:choice><xs:element name="a" type="xs:integer"/></xs:choice><xs:choice><xs:element ref="g:a"/></xs:choice></xs:sequence></xs:group><xs:element name="a"><xs:simpleType><xs:restriction base="xs:boolean"/></xs:simpleType></xs:element></xs:schema>`
+				root, err := NewResolvedSource(context.Background(), "root.xsd", &discoveryReader{data: []byte(rootText)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				schema, err := ParseSchemaWithPolicy(root, &discoveryResolver{fixtures: map[string]discoveryFixture{"child.xsd": {id: "child.xsd", contents: child}}}, profile.policy)
+				assertZeroSchema(t, schema)
+				diagnostic := requireDiagnostic(t, err)
+				first := allParticleTestTokenLoc(t, "child.xsd", child, `<xs:element name="a" type="xs:integer"`, 1)
+				later := allParticleTestTokenLoc(t, "child.xsd", child, `ref="g:a"`, 1)
+				if diagnostic.Class() != FailureInvalid || diagnostic.Code() != diagnosticSchemaGroupElementConsistencyCode || diagnostic.Loc() != later || !reflect.DeepEqual(diagnostic.Related(), []Loc{first}) || diagnostic.SpecRef() != schemaGroupElementConsistencySpecRef(profile.factVersion) || !errors.Is(err, errSchemaGroupElementConsistency) {
+					t.Fatalf("graph effective type = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+				}
+			})
+		}
+	}
+}
+
 func TestRepeatedNamedGroupTypelessSubstitutionPriorGate(t *testing.T) {
 	for _, profile := range nestedGroupChoiceProfiles {
 		t.Run(profile.name, func(t *testing.T) {
