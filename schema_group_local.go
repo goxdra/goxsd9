@@ -10,12 +10,21 @@ type schemaGroupLeaf struct {
 	reference    bool
 	anonymousID  SimpleTypeID
 	anonymous    bool
+	topIndex     int
+	nested       bool
 }
 
-// validateSchemaModelGroupLocalOverlaps keeps newly admitted local declarations
-// out of content models whose declaration consistency or attribution cannot be
-// proved by the bounded group representation.
-func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, groups []schemaModelGroupResult, version XSDVersion) error { //nolint:gocognit // Compare leaves in lexical group order, including referenced groups.
+// Declaration consistency runs before attribution, including repeated siblings.
+func validateSchemaModelGroupElementConsistency(records []schemaComponentRecord, groups []schemaModelGroupResult, version XSDVersion) error {
+	return validateSchemaModelGroupLocalLeaves(records, groups, version, true)
+}
+
+// Uncovered local attribution remains explicitly unsupported.
+func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, groups []schemaModelGroupResult, version XSDVersion) error {
+	return validateSchemaModelGroupLocalLeaves(records, groups, version, false)
+}
+
+func validateSchemaModelGroupLocalLeaves(records []schemaComponentRecord, groups []schemaModelGroupResult, version XSDVersion, consistencyOnly bool) error { //nolint:gocognit // Compare lexical leaves, retaining top-level origins for the bounded sibling proof.
 	hasLocal := make(map[ComponentID]bool)
 	for index, record := range records {
 		if record.modelGroup == nil || !groups[index].present || groups[index].particle == nil {
@@ -24,14 +33,23 @@ func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, grou
 		if !schemaGroupParticleHasLocal(groups[index].particle, records, groups, hasLocal) {
 			continue
 		}
+		var repeated []Particle
+		if sequence, ok := groups[index].particle.(SequenceParticle); ok && countNestedChoices(sequence.Particles()) >= 2 {
+			repeated = sequence.Particles()
+		}
 		seen := make([]schemaGroupLeaf, 0)
 		seenReferences := make(map[QName]bool)
+		topIndex := -1
+		nested := false
 		visit := func(leaf schemaGroupLeaf) error {
+			leaf.topIndex = topIndex
+			leaf.nested = nested
 			if leaf.reference && seenReferences[leaf.name] {
 				return nil
 			}
 			for _, first := range seen {
-				if err := schemaGroupLeafConflict(first, leaf, records, version); err != nil {
+				covered := len(repeated) > 0 && first.topIndex != leaf.topIndex && (first.nested || leaf.nested)
+				if err := schemaGroupLeafConflict(first, leaf, records, version, consistencyOnly, covered); err != nil {
 					return err
 				}
 			}
@@ -41,14 +59,25 @@ func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, grou
 			}
 			return nil
 		}
-		if err := walkSchemaGroupLeaves(groups[index].particle, records, groups, Loc{}, hasLocal, make(map[ComponentID]bool), visit); err != nil {
-			return err
+		visited := make(map[ComponentID]bool)
+		if len(repeated) == 0 {
+			if err := walkSchemaGroupLeaves(groups[index].particle, records, groups, Loc{}, hasLocal, visited, visit); err != nil {
+				return err
+			}
+			continue
+		}
+		for termIndex, term := range repeated {
+			topIndex = termIndex
+			_, nested = term.(ChoiceParticle)
+			if err := walkSchemaGroupLeaves(term, records, groups, Loc{}, hasLocal, visited, visit); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaComponentRecord, version XSDVersion) error {
+func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaComponentRecord, version XSDVersion, consistencyOnly, covered bool) error {
 	if !first.local && !later.local {
 		return nil
 	}
@@ -56,10 +85,16 @@ func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaCompo
 		if schemaGroupLeavesHaveInconsistentTypes(first, later) {
 			return newSchemaGroupElementConsistencyDiagnostic(later, first, version)
 		}
+		if consistencyOnly || covered {
+			return nil
+		}
 		return newSchemaGroupOverlapDiagnostic(later, first, version)
 	}
 	if first.local && later.reference && schemaGroupSubstitutionMayMatch(records, later.name, first.name) ||
 		later.local && first.reference && schemaGroupSubstitutionMayMatch(records, first.name, later.name) {
+		if consistencyOnly || covered {
+			return nil
+		}
 		return newSchemaGroupOverlapDiagnostic(later, first, version)
 	}
 	return nil

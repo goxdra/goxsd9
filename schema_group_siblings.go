@@ -52,26 +52,30 @@ func countNestedChoices(terms []Particle) int {
 	return count
 }
 
-func checkRepeatedChoiceSequences(terms []Particle, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion) error {
+func checkRepeatedChoiceSequences(terms []Particle, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion) error { //nolint:gocognit // Ordered FIRST references preserve independently provable conflicts after opaque terms.
 	previous := make([]ElementReferenceParticle, 0)
+	var unsupported error
 	for _, term := range terms {
 		first, opaque, err := namedGroupFirstReferences(term)
 		if err != nil {
 			return err
 		}
 		if !opaque.IsZero() {
-			return unsupportedRepeatedGroupAttribution(opaque, previousReferenceLoc(previous), version)
+			stageRepeatedUnsupported(&unsupported, unsupportedRepeatedGroupAttribution(opaque, previousReferenceLoc(previous), version))
 		}
 		for _, later := range first {
 			for _, earlier := range previous {
 				if err := checkRepeatedReferenceOverlap(earlier, later, records, elements, version); err != nil {
+					if stageRepeatedUnsupported(&unsupported, err) {
+						continue
+					}
 					return err
 				}
 			}
 		}
 		previous = append(previous, first...)
 	}
-	return nil
+	return unsupported
 }
 
 func namedGroupFirstReferences(term Particle) ([]ElementReferenceParticle, Loc, error) {
@@ -82,17 +86,21 @@ func namedGroupFirstReferences(term Particle) ([]ElementReferenceParticle, Loc, 
 		return nil, value.RefLoc(), nil
 	case SequenceParticle:
 		first := make([]ElementReferenceParticle, 0)
+		var firstOpaque Loc
 		for _, child := range value.Particles() {
 			refs, opaque, err := namedGroupFirstReferences(child)
-			if err != nil || !opaque.IsZero() {
-				return nil, opaque, err
+			if err != nil {
+				return nil, Loc{}, err
+			}
+			if firstOpaque.IsZero() {
+				firstOpaque = opaque
 			}
 			first = append(first, refs...)
 			if !child.Occurrences().Minimum().IsZero() {
 				break
 			}
 		}
-		return first, Loc{}, nil
+		return first, firstOpaque, nil
 	default:
 		return nil, Loc{}, newSchemaBridgeInvariant(term.Loc(), "repeated named-group choice has an unexpected term")
 	}
@@ -129,23 +137,25 @@ func checkRepeatedReferenceOverlap(first, later ElementReferenceParticle, record
 }
 
 type repeatedGroupToken struct {
-	name       QName
-	loc        Loc
-	ref        ElementReferenceParticle
-	referenced bool
-	nested     bool
+	name        QName
+	loc         Loc
+	ref         ElementReferenceParticle
+	referenced  bool
+	nested      bool
+	occurrences ParticleOccurrenceRange
 }
 
 func checkRepeatedSequenceChoices(terms []Particle, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion) error { //nolint:gocognit // Check ordered sibling boundaries with exact occurrence ranges.
 	prior := make([]repeatedGroupToken, 0)
 	priorIndex := make([]int, 0)
+	var unsupported error
 	for index, term := range terms {
 		tokens, opaque, err := repeatedSequenceTokens(term)
 		if err != nil {
 			return err
 		}
 		if !opaque.IsZero() {
-			return unsupportedRepeatedGroupAttribution(opaque, firstRepeatedTokenLoc(prior), version)
+			stageRepeatedUnsupported(&unsupported, unsupportedRepeatedGroupAttribution(opaque, firstRepeatedTokenLoc(prior), version))
 		}
 		for _, later := range tokens {
 			for offset, first := range prior {
@@ -159,15 +169,22 @@ func checkRepeatedSequenceChoices(terms []Particle, records []schemaComponentRec
 					continue
 				}
 				if first.name != later.name && (!first.referenced || !later.referenced) {
-					return unsupportedRepeatedGroupAttribution(later.loc, first.loc, version)
+					stageRepeatedUnsupported(&unsupported, unsupportedRepeatedGroupAttribution(later.loc, first.loc, version))
+					continue
 				}
 				if repeatedTokensNeedDerivationProof(first, later, records, elements) {
 					diagnostic := unsupportedRepeatedGroupAttribution(later.loc, first.loc, version)
 					diagnostic.cause = errors.Join(diagnostic.cause, errSchemaGroupReferenceChoiceDerivationProof)
-					return diagnostic
+					stageRepeatedUnsupported(&unsupported, diagnostic)
+					continue
 				}
-				if repeatedSequenceBoundaryAmbiguous(terms[priorIndex[offset]]) {
-					return repeatedSequenceUPADiagnostic(first, later, records, elements, version)
+				if repeatedSequenceBoundaryAmbiguous(terms[priorIndex[offset]], first) {
+					if err := repeatedSequenceUPADiagnostic(first, later, records, elements, version); err != nil {
+						if stageRepeatedUnsupported(&unsupported, err) {
+							continue
+						}
+						return err
+					}
 				}
 			}
 		}
@@ -176,30 +193,34 @@ func checkRepeatedSequenceChoices(terms []Particle, records []schemaComponentRec
 			priorIndex = append(priorIndex, index)
 		}
 	}
-	return nil
+	return unsupported
 }
 
 func repeatedSequenceTokens(term Particle) ([]repeatedGroupToken, Loc, error) {
 	switch value := term.(type) {
 	case ElementParticle:
-		return []repeatedGroupToken{{name: value.Name(), loc: value.Loc()}}, Loc{}, nil
+		return []repeatedGroupToken{{name: value.Name(), loc: value.Loc(), occurrences: value.Occurrences()}}, Loc{}, nil
 	case ElementReferenceParticle:
-		return []repeatedGroupToken{{name: value.Ref(), loc: value.RefLoc(), ref: value, referenced: true}}, Loc{}, nil
+		return []repeatedGroupToken{{name: value.Ref(), loc: value.RefLoc(), ref: value, referenced: true, occurrences: value.Occurrences()}}, Loc{}, nil
 	case ModelGroupReferenceParticle:
 		return nil, value.RefLoc(), nil
 	case ChoiceParticle:
 		all := make([]repeatedGroupToken, 0)
+		var firstOpaque Loc
 		for _, alternative := range value.Alternatives() {
 			tokens, opaque, err := repeatedSequenceTokens(alternative)
-			if err != nil || !opaque.IsZero() {
-				return nil, opaque, err
+			if err != nil {
+				return nil, Loc{}, err
+			}
+			if firstOpaque.IsZero() {
+				firstOpaque = opaque
 			}
 			for _, token := range tokens {
 				token.nested = true
 				all = append(all, token)
 			}
 		}
-		return all, Loc{}, nil
+		return all, firstOpaque, nil
 	default:
 		return nil, Loc{}, newSchemaBridgeInvariant(term.Loc(), "repeated named-group sequence has an unexpected term")
 	}
@@ -283,8 +304,9 @@ func repeatedNamedGroupTermNullable(term Particle) bool {
 	return false
 }
 
-func repeatedSequenceBoundaryAmbiguous(first Particle) bool {
-	if first.Occurrences().Minimum().IsZero() || first.Occurrences().Maximum().String() != "1" {
+func repeatedSequenceBoundaryAmbiguous(first Particle, token repeatedGroupToken) bool {
+	if repeatedOccurrenceVariable(token.occurrences) || token.occurrences.Minimum().IsZero() ||
+		first.Occurrences().Minimum().IsZero() || repeatedOccurrenceVariable(first.Occurrences()) {
 		return true
 	}
 	choice, ok := first.(ChoiceParticle)
@@ -292,11 +314,27 @@ func repeatedSequenceBoundaryAmbiguous(first Particle) bool {
 		return false
 	}
 	for _, alternative := range choice.Alternatives() {
-		if alternative.Occurrences().Minimum().IsZero() || alternative.Occurrences().Maximum().String() != "1" {
+		if alternative.Occurrences().Minimum().IsZero() {
 			return true
 		}
 	}
 	return false
+}
+
+func repeatedOccurrenceVariable(occurrences ParticleOccurrenceRange) bool {
+	maximum, finite := occurrences.Maximum().Finite()
+	return !finite || maximum.Compare(occurrences.Minimum()) > 0
+}
+
+func stageRepeatedUnsupported(staged *error, candidate error) bool {
+	var diagnostic Diagnostic
+	if !errors.As(candidate, &diagnostic) || diagnostic.Class() != FailureUnsupported {
+		return false
+	}
+	if *staged == nil {
+		*staged = candidate
+	}
+	return true
 }
 
 func repeatedSequenceUPADiagnostic(first, later repeatedGroupToken, records []schemaComponentRecord, elements []schemaElementTypeResult, version XSDVersion) error {

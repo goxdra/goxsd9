@@ -327,6 +327,167 @@ func TestRepeatedNamedGroupSequenceBoundaryProof(t *testing.T) {
 	}
 }
 
+func TestRepeatedNamedGroupPositionSpecificBounds(t *testing.T) { //nolint:gocognit // Public parses distinguish fixed, variable, and disjoint alternative ranges under each policy.
+	for _, profile := range nestedGroupChoiceProfiles {
+		for _, test := range []struct {
+			name, first, later, firstRange, laterRange string
+			invalid                                    bool
+		}{
+			{"disjoint variable alternative", `<xs:choice><xs:element ref="g:a"/><xs:element ref="g:b" minOccurs="1" maxOccurs="2"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "1/1", "1/1", false},
+			{"fixed leaf", `<xs:choice><xs:element ref="g:a" minOccurs="2" maxOccurs="2"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "2/2", "1/1", false},
+			{"fixed outer", `<xs:choice minOccurs="2" maxOccurs="2"><xs:element ref="g:a"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "1/1", "1/1", false},
+			{"huge fixed leaf", `<xs:choice><xs:element ref="g:a" minOccurs="18446744073709551616" maxOccurs="18446744073709551616"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "18446744073709551616/18446744073709551616", "1/1", false},
+			{"variable matching leaf", `<xs:choice><xs:element ref="g:a" minOccurs="1" maxOccurs="2"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "", "", true},
+			{"variable outer", `<xs:choice minOccurs="1" maxOccurs="2"><xs:element ref="g:a"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "", "", true},
+			{"nullable other alternative", `<xs:choice><xs:element ref="g:a"/><xs:element ref="g:b" minOccurs="0"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "", "", true},
+			{"fixed outer variable leaf", `<xs:choice minOccurs="2" maxOccurs="2"><xs:element ref="g:a" minOccurs="1" maxOccurs="2"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "", "", true},
+		} {
+			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
+				root := repeatedGroupSource(profile.version, `<xs:sequence>`+test.first+test.later+`</xs:sequence>`)
+				schema, err := parseReferenceChoicePublic(t, root, profile.policy)
+				if test.invalid {
+					assertZeroSchema(t, schema)
+					assertRepeatedSiblingDiagnostic(t, root, err, profile.factVersion, FailureInvalid, diagnosticSchemaGroupReferenceChoiceUPACode, `ref="g:a"`, 2, `ref="g:a"`, 1, errSchemaGroupReferenceChoiceUPA)
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				sequence, ok := repeatedGroupDefinition(t, schema).Particle().(SequenceParticle)
+				if !ok || len(sequence.Particles()) != 2 {
+					t.Fatalf("sequence = %v", sequence)
+				}
+				firstChoice, firstOK := sequence.Particles()[0].(ChoiceParticle)
+				laterChoice, laterOK := sequence.Particles()[1].(ChoiceParticle)
+				if !firstOK || !laterOK || len(firstChoice.Alternatives()) == 0 || len(laterChoice.Alternatives()) != 1 {
+					t.Fatalf("nested choices = %v", sequence.Particles())
+				}
+				first, firstOK := firstChoice.Alternatives()[0].(ElementReferenceParticle)
+				later, laterOK := laterChoice.Alternatives()[0].(ElementReferenceParticle)
+				if !firstOK || !laterOK {
+					t.Fatalf("nested references = %v, %v", firstChoice.Alternatives(), laterChoice.Alternatives())
+				}
+				if first.Occurrences().String() != test.firstRange || later.Occurrences().String() != test.laterRange || first.RefLoc() != allParticleTestTokenLoc(t, "root.xsd", root, `ref="g:a"`, 1) || later.RefLoc() != allParticleTestTokenLoc(t, "root.xsd", root, `ref="g:a"`, 2) || first.Ref() != later.Ref() || first.TargetID() != later.TargetID() {
+					t.Fatalf("public references = %v, %v", first, later)
+				}
+				if test.name == "fixed outer" && sequence.Particles()[0].Occurrences().String() != "2/2" {
+					t.Fatalf("fixed outer range = %s", sequence.Particles()[0].Occurrences())
+				}
+				if test.name == "disjoint variable alternative" {
+					if len(firstChoice.Alternatives()) != 2 {
+						t.Fatalf("first alternatives = %v", firstChoice.Alternatives())
+					}
+					alternative, ok := firstChoice.Alternatives()[1].(ElementReferenceParticle)
+					if !ok {
+						t.Fatalf("disjoint alternative = %T", firstChoice.Alternatives()[1])
+					}
+					if alternative.Occurrences().String() != "1/2" || alternative.Ref() != mustTestQName(t, "urn:siblings", "b") || alternative.RefLoc() != namedGroupChoiceLoc(t, root, `ref="g:b"`) {
+						t.Fatalf("disjoint alternative = %v", alternative)
+					}
+				}
+			})
+		}
+	}
+}
+
+func assertRepeatedSiblingDiagnostic(t *testing.T, root string, err error, version XSDVersion, class FailureClass, code, later string, laterN int, first string, firstN int, cause error) {
+	t.Helper()
+	diagnostic := requireDiagnostic(t, err)
+	wantLater := allParticleTestTokenLoc(t, "root.xsd", root, later, laterN)
+	wantFirst := allParticleTestTokenLoc(t, "root.xsd", root, first, firstN)
+	wantRelated := []Loc{wantFirst}
+	if strings.Contains(first, `ref="g:a"`) && strings.Contains(later, `ref="g:a"`) {
+		wantRelated = append(wantRelated, namedGroupChoiceLoc(t, root, `<xs:element name="a"`))
+	}
+	if diagnostic.Class() != class || diagnostic.Code() != code || diagnostic.Loc() != wantLater || !reflect.DeepEqual(diagnostic.Related(), wantRelated) || diagnostic.SpecRef() != schemaGroupNonAmbiguousSpecRef(version) || !errors.Is(err, cause) {
+		t.Fatalf("diagnostic = %s, related %v, cause %v", diagnostic, diagnostic.Related(), err)
+	}
+}
+
+func TestRepeatedNamedGroupLocalPositionProof(t *testing.T) { //nolint:gocognit // Same-type locals reach bounded attribution; differing types still fail consistency first.
+	for _, profile := range nestedGroupChoiceProfiles {
+		for _, test := range []struct {
+			name, first, later, code string
+			class                    FailureClass
+			cause                    error
+		}{
+			{"mandatory local", `<xs:choice><xs:element name="x" type="xs:integer"/></xs:choice>`, `<xs:choice><xs:element name="x" type="xs:integer"/></xs:choice>`, "", "", nil},
+			{"optional local", `<xs:choice minOccurs="0"><xs:element name="x" type="xs:integer"/></xs:choice>`, `<xs:choice><xs:element name="x" type="xs:integer"/></xs:choice>`, diagnosticSchemaGroupReferenceChoiceUPACode, FailureInvalid, errSchemaGroupReferenceChoiceUPA},
+			{"different local type", `<xs:choice><xs:element name="x" type="xs:string"/></xs:choice>`, `<xs:choice><xs:element name="x" type="xs:integer"/></xs:choice>`, diagnosticSchemaGroupElementConsistencyCode, FailureInvalid, errSchemaGroupElementConsistency},
+			{"mandatory local and reference", `<xs:choice><xs:element name="a" type="xs:integer"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, "", "", nil},
+			{"optional local and reference", `<xs:choice minOccurs="0"><xs:element name="a" type="xs:integer"/></xs:choice>`, `<xs:choice><xs:element ref="g:a"/></xs:choice>`, diagnosticSchemaGroupReferenceChoiceUPACode, FailureInvalid, errSchemaGroupReferenceChoiceUPA},
+		} {
+			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
+				root := repeatedGroupSource(profile.version, `<xs:sequence>`+test.first+test.later+`</xs:sequence>`)
+				schema, err := parseReferenceChoicePublic(t, root, profile.policy)
+				if test.code == "" {
+					if err != nil {
+						t.Fatal(err)
+					}
+					sequence, ok := repeatedGroupDefinition(t, schema).Particle().(SequenceParticle)
+					if !ok || len(sequence.Particles()) != 2 {
+						t.Fatalf("lost sibling: %v", sequence)
+					}
+					return
+				}
+				assertZeroSchema(t, schema)
+				firstMarker := `<xs:element name="x"`
+				laterMarker := firstMarker
+				laterN := 2
+				if strings.Contains(test.later, `ref="g:a"`) {
+					firstMarker = `<xs:element name="a"`
+					laterMarker = `ref="g:a"`
+					laterN = 1
+				}
+				diagnostic := requireDiagnostic(t, err)
+				specRef := schemaGroupNonAmbiguousSpecRef(profile.factVersion)
+				if test.code == diagnosticSchemaGroupElementConsistencyCode {
+					specRef = schemaGroupElementConsistencySpecRef(profile.factVersion)
+				}
+				if diagnostic.Class() != test.class || diagnostic.Code() != test.code || diagnostic.Loc() != allParticleTestTokenLoc(t, "root.xsd", root, laterMarker, laterN) || !reflect.DeepEqual(diagnostic.Related(), []Loc{allParticleTestTokenLoc(t, "root.xsd", root, firstMarker, 1)}) || diagnostic.SpecRef() != specRef || !errors.Is(err, test.cause) {
+					t.Fatalf("local diagnostic = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+				}
+			})
+		}
+	}
+}
+
+func TestRepeatedNamedGroupOpaqueDoesNotHideIndependentUPA(t *testing.T) { //nolint:gocognit // Opaque projection stays unsupported unless later known positions independently compete.
+	for _, profile := range nestedGroupChoiceProfiles {
+		for _, test := range []struct {
+			name, model, opaque, first, later string
+			invalid                           bool
+		}{
+			{"choice opaque before", `<xs:choice><xs:sequence><xs:group ref="g:Target"/></xs:sequence><xs:sequence><xs:element ref="g:a"/></xs:sequence><xs:sequence><xs:element ref="g:a"/></xs:sequence></xs:choice>`, `ref="g:Target"`, `ref="g:a"`, `ref="g:a"`, true},
+			{"choice opaque between", `<xs:choice><xs:sequence><xs:element ref="g:a"/></xs:sequence><xs:sequence><xs:group ref="g:Target"/></xs:sequence><xs:sequence><xs:element ref="g:a"/></xs:sequence></xs:choice>`, `ref="g:Target"`, `ref="g:a"`, `ref="g:a"`, true},
+			{"choice opaque control", `<xs:choice><xs:sequence><xs:group ref="g:Target"/></xs:sequence><xs:sequence><xs:element ref="g:a"/></xs:sequence><xs:sequence><xs:element ref="g:b"/></xs:sequence></xs:choice>`, `ref="g:Target"`, "", "", false},
+			{"sequence opaque before", `<xs:sequence><xs:choice><xs:group ref="g:Target"/></xs:choice><xs:choice minOccurs="0"><xs:element ref="g:a"/></xs:choice><xs:choice><xs:element ref="g:a"/></xs:choice></xs:sequence>`, `ref="g:Target"`, `ref="g:a"`, `ref="g:a"`, true},
+			{"sequence nullable opaque between", `<xs:sequence><xs:choice minOccurs="0"><xs:element ref="g:a"/></xs:choice><xs:choice minOccurs="0"><xs:group ref="g:Target"/></xs:choice><xs:choice><xs:element ref="g:a"/></xs:choice></xs:sequence>`, `ref="g:Target"`, `ref="g:a"`, `ref="g:a"`, true},
+			{"sequence required opaque between", `<xs:sequence><xs:choice minOccurs="0"><xs:element ref="g:a"/></xs:choice><xs:choice><xs:group ref="g:Target"/></xs:choice><xs:choice><xs:element ref="g:a"/></xs:choice></xs:sequence>`, `ref="g:Target"`, "", "", false},
+			{"sequence opaque control", `<xs:sequence><xs:choice><xs:group ref="g:Target"/></xs:choice><xs:choice><xs:element ref="g:a"/></xs:choice><xs:choice><xs:element ref="g:b"/></xs:choice></xs:sequence>`, `ref="g:Target"`, "", "", false},
+		} {
+			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
+				root := repeatedGroupSource(profile.version, test.model)
+				root = strings.Replace(root, `<xs:element name="a"`, `<xs:group name="Target"><xs:sequence><xs:element ref="g:d"/></xs:sequence></xs:group><xs:element name="a"`, 1)
+				schema, err := parseReferenceChoicePublic(t, root, profile.policy)
+				assertZeroSchema(t, schema)
+				if test.invalid {
+					assertRepeatedSiblingDiagnostic(t, root, err, profile.factVersion, FailureInvalid, diagnosticSchemaGroupReferenceChoiceUPACode, test.later, 2, test.first, 1, errSchemaGroupReferenceChoiceUPA)
+					return
+				}
+				diagnostic := requireDiagnostic(t, err)
+				var wantRelated []Loc
+				if test.name == "sequence required opaque between" {
+					wantRelated = []Loc{namedGroupChoiceLoc(t, root, `ref="g:a"`)}
+				}
+				if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Feature() != FeatureSchemaSyntax || diagnostic.Loc() != namedGroupChoiceLoc(t, root, test.opaque) || !reflect.DeepEqual(diagnostic.Related(), wantRelated) || diagnostic.SpecRef() != schemaGroupNonAmbiguousSpecRef(profile.factVersion) || !errors.Is(err, ErrUnsupported) {
+					t.Fatalf("opaque diagnostic = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+				}
+			})
+		}
+	}
+}
+
 func TestRepeatedNamedGroupChoicesKeepLocalTypeFacts(t *testing.T) { //nolint:gocognit // Public local type facts and anonymous identity are checked in order.
 	for _, profile := range nestedGroupChoiceProfiles {
 		model := `<xs:choice><xs:element name="one" type="g:Narrow" minOccurs="2" maxOccurs="3"/></xs:choice><xs:element ref="g:global"/><xs:choice><xs:element name="two"><xs:simpleType><xs:restriction base="xs:boolean"/></xs:simpleType></xs:element></xs:choice>`
