@@ -578,8 +578,10 @@
 // is explicitly unsupported. Inline anonymous Boolean/integer/negativeInteger/
 // decimal atomic restrictions with the existing facet subset retain base,
 // effective facets, locations, and anonymous node IDs without a component ID
-// or Walk entry. Valid inline simple and untyped 0/0 leaves omit after checks;
-// invalid base/facet dependencies block omission. Other nonzero inline kinds,
+// or Walk entry. Inline simple 0/0 leaves omit only after supported semantic
+// resolution; untyped 0/0 leaves omit after their checks. Invalid base/facet
+// dependencies, policy failures, and unsupported resolver/facet exits diagnose
+// before omission and publish no Schema. Other nonzero inline kinds,
 // untyped locals, deeper compositors, and broader model-group references reject.
 // Direct/indirect named-group cycles fail schema admission with invalid XSD3062
 // at the closing ref and related path; no Schema is published. Reference targets
