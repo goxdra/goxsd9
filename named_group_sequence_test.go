@@ -375,8 +375,8 @@ func TestNamedGroupDirectSequenceRejectsUnsupportedShapes(t *testing.T) {
 	}
 	assertZeroSchema(t, schema)
 	diagnostic := requireDiagnostic(t, err)
-	if diagnostic.Class() != FailureUnsupported || diagnostic.Loc() != namedGroupChoiceLoc(t, root, `minOccurs="0"`) || !errors.Is(err, ErrUnsupported) {
-		t.Fatalf("compositor occurrence diagnostic = %s, want located unsupported", diagnostic)
+	if diagnostic.Class() != FailureInvalid || diagnostic.Code() != invalidSchemaCompositionCode || diagnostic.Loc() != namedGroupChoiceLoc(t, root, `minOccurs="0"`) || diagnostic.SpecRef() != schemaGroupParticleSpecRef(XSDVersion11) || errors.Is(err, ErrUnsupported) {
+		t.Fatalf("compositor occurrence diagnostic = %s, want located invalid", diagnostic)
 	}
 }
 

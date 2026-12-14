@@ -213,7 +213,7 @@ func TestNamedGroupSequenceNestedChoiceReferenceFailures(t *testing.T) { //nolin
 			{"self cycle", `<xs:group ref="g:Outer"/>`, `ref="g:Outer"`, diagnosticSchemaModelGroupReferenceCycleCode, errSchemaModelGroupReferenceCycle, true, []string{`<xs:group name="Outer"`}},
 		} {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := nestedGroupChoiceSchema(profile.version, `<xs:choice minOccurs="0" maxOccurs="0">`+test.child+`</xs:choice>`)
+				root := nestedGroupChoiceSchema(profile.version, `<xs:choice minOccurs="1"><xs:element ref="g:last"/></xs:choice><xs:choice minOccurs="0" maxOccurs="0">`+test.child+`</xs:choice>`)
 				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 				assertZeroSchema(t, schema)
 				diagnostic := requireDiagnostic(t, err)
@@ -253,7 +253,7 @@ func TestNamedGroupSequenceNestedChoiceInvisibleReferences(t *testing.T) {
 		} {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
 				kind := test.name
-				root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:o="urn:other" targetNamespace="urn:nested-choice"><xs:include schemaLocation="child.xsd"/><xs:group name="Outer"><xs:sequence><xs:choice minOccurs="0" maxOccurs="0"><xs:` + kind + ` ref="o:Target"/></xs:choice></xs:sequence></xs:group></xs:schema>`
+				root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:g="urn:nested-choice" xmlns:o="urn:other" targetNamespace="urn:nested-choice"><xs:include schemaLocation="child.xsd"/><xs:group name="Outer"><xs:sequence><xs:choice><xs:element ref="g:first"/></xs:choice><xs:choice minOccurs="0" maxOccurs="0"><xs:` + kind + ` ref="o:Target"/></xs:choice></xs:sequence></xs:group><xs:element name="first" type="xs:integer"/></xs:schema>`
 				other := `<xs:schema xmlns:xs="` + testXSDNamespace + `" targetNamespace="urn:other">` + test.target + `</xs:schema>`
 				fixtures := map[string]discoveryFixture{
 					"child.xsd": {id: "child.xsd", contents: `<xs:schema xmlns:xs="` + testXSDNamespace + `" targetNamespace="urn:nested-choice"><xs:import namespace="urn:other" schemaLocation="other.xsd"/></xs:schema>`},
@@ -368,7 +368,7 @@ func TestNamedGroupSequenceNestedChoiceExcludedShapes(t *testing.T) { //nolint:g
 			{"all", `<xs:all/>`, `<xs:all`, invalidSchemaCompositionCode, FailureInvalid},
 		} {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := nestedGroupChoiceSchema(profile.version, `<xs:choice minOccurs="0" maxOccurs="0">`+test.child+`</xs:choice>`)
+				root := nestedGroupChoiceSchema(profile.version, `<xs:choice minOccurs="1"><xs:element ref="g:last"/></xs:choice><xs:choice minOccurs="0" maxOccurs="0">`+test.child+`</xs:choice>`)
 				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 				assertZeroSchema(t, schema)
 				diagnostic := requireDiagnostic(t, err)
@@ -387,29 +387,8 @@ func TestNamedGroupSequenceNestedChoiceExcludedShapes(t *testing.T) { //nolint:g
 	}
 }
 
-func TestNamedGroupSequenceSecondNestedChoiceUnsupported(t *testing.T) {
-	for _, profile := range nestedGroupChoiceProfiles {
-		for _, test := range []struct {
-			name, first, second string
-		}{
-			{"authored", `<xs:choice><xs:element ref="g:first"/></xs:choice>`, `<xs:choice><xs:group ref="g:Target"/></xs:choice>`},
-			{"first omitted", `<xs:choice minOccurs="0" maxOccurs="0"><xs:element ref="g:first"/></xs:choice>`, `<xs:choice><xs:group ref="g:Target"/></xs:choice>`},
-			{"second omitted", `<xs:choice><xs:element ref="g:first"/></xs:choice>`, `<xs:choice minOccurs="0" maxOccurs="0"><xs:group ref="g:Target"/></xs:choice>`},
-			{"both omitted", `<xs:choice minOccurs="0" maxOccurs="0"><xs:element ref="g:first"/></xs:choice>`, `<xs:choice minOccurs="0" maxOccurs="0"><xs:group ref="g:Target"/></xs:choice>`},
-		} {
-			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := nestedGroupChoiceSchema(profile.version, test.first+test.second)
-				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
-				assertZeroSchema(t, schema)
-				diagnostic := requireDiagnostic(t, err)
-				first := namedGroupChoiceLoc(t, root, test.first)
-				second := namedGroupChoiceLoc(t, root, test.second)
-				if first == second || diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Loc() != second || diagnostic.SpecRef() != schemaSyntaxSpecRefForVersion(profile.factVersion) || len(diagnostic.Related()) != 0 || !errors.Is(err, ErrUnsupported) {
-					t.Fatalf("second choice diagnostic = %s, want unsupported at %s", diagnostic, second)
-				}
-			})
-		}
-	}
+func TestNamedGroupSequenceSecondNestedChoiceOpaqueAndOmitted(t *testing.T) {
+	testRepeatedNestedOpaqueAndOmitted(t, "choice", "urn:nested-choice", nestedGroupChoiceSchema)
 }
 
 func TestNamedGroupSequenceSecondNestedChoiceInvalidAlternates(t *testing.T) { //nolint:gocognit // Invalid exits retain their own location, cause, and specification reference.
@@ -452,8 +431,9 @@ func TestNamedGroupSequenceNestedChoiceConsumers(t *testing.T) { //nolint:gocogn
 		t.Run(profile.name, func(t *testing.T) {
 			root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:g="urn:nested-choice" targetNamespace="urn:nested-choice" version="` + profile.version + `">
   <xs:element name="root" type="g:Container"/><xs:complexType name="Container"><xs:group ref="g:Outer"/></xs:complexType>
-  <xs:group name="Outer"><xs:sequence><xs:choice><xs:element ref="g:item"/></xs:choice></xs:sequence></xs:group>
+  <xs:group name="Outer"><xs:sequence><xs:choice><xs:element ref="g:item"/></xs:choice><xs:choice><xs:element ref="g:other"/></xs:choice></xs:sequence></xs:group>
   <xs:element name="item" type="xs:integer"/>
+  <xs:element name="other" type="xs:integer"/>
 </xs:schema>`
 			schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 			if err != nil {

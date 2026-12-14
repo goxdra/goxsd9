@@ -32,7 +32,7 @@ FIFO discovery; sequential calls. `Loc`: one-based Unicode positions.
 
 ## Diagnostics
 
-Diagnostics retain class/code, primary/related `Loc`, spec reference, and cause;
+Diagnostics retain class/code, primary/related `Loc`, spec reference, cause;
 errors prevent `Schema`.
 
 ## Schema model
@@ -54,8 +54,8 @@ Direct/extension integer particles; named-direct sign restrictions. Built-in/nam
 Syntax/policy/occurrences precede mapping; refs precede omission.
 Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
 Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
-Choices reject substitution overlaps; attribution unchecked. [Contract](doc.go).
-Named-group sequence/nested-choice inline Boolean/integer/negativeInteger/decimal: facts/IDs/occurrences.
+Choices reject substitution overlaps. Named-group siblings: bounded attribution;
+reached opaque group refs unsupported.
 Empty-base anonymous extensions: ref-only choice and/or nested group/element-ref sequence; bounds/order/targets/`Loc`s/wildcard persist.
 Deeper nesting/groups/wildcards/locals/attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.

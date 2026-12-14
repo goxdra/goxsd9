@@ -256,7 +256,7 @@ func TestNamedGroupChoiceNestedSequenceReferenceFailures(t *testing.T) { //nolin
 			{"cycle", `<xs:group ref="g:Outer"/>`, `ref="g:Outer"`, diagnosticSchemaModelGroupReferenceCycleCode, errSchemaModelGroupReferenceCycle, true, []string{`<xs:group name="Outer"`}},
 		} {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := nestedGroupSequenceSchema(profile.version, `<xs:sequence minOccurs="0" maxOccurs="0">`+test.child+`</xs:sequence>`)
+				root := nestedGroupSequenceSchema(profile.version, `<xs:sequence minOccurs="1"><xs:element ref="g:last"/></xs:sequence><xs:sequence minOccurs="0" maxOccurs="0">`+test.child+`</xs:sequence>`)
 				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 				assertZeroSchema(t, schema)
 				diagnostic := requireDiagnostic(t, err)
@@ -295,7 +295,7 @@ func TestNamedGroupChoiceNestedSequenceInvisibleReferences(t *testing.T) {
 			{"element", `<xs:element name="Target" type="xs:integer"/>`, diagnosticSchemaElementReferenceNamespaceCode, schemaElementReferenceImportSpecRef(profile.factVersion), errSchemaElementReferenceNamespace},
 		} {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:o="urn:other" targetNamespace="urn:nested-sequence"><xs:include schemaLocation="child.xsd"/><xs:group name="Outer"><xs:choice><xs:sequence minOccurs="0" maxOccurs="0"><xs:` + test.name + ` ref="o:Target"/></xs:sequence></xs:choice></xs:group></xs:schema>`
+				root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:g="urn:nested-sequence" xmlns:o="urn:other" targetNamespace="urn:nested-sequence"><xs:include schemaLocation="child.xsd"/><xs:group name="Outer"><xs:choice><xs:sequence><xs:element ref="g:first"/></xs:sequence><xs:sequence minOccurs="0" maxOccurs="0"><xs:` + test.name + ` ref="o:Target"/></xs:sequence></xs:choice></xs:group><xs:element name="first" type="xs:integer"/></xs:schema>`
 				other := `<xs:schema xmlns:xs="` + testXSDNamespace + `" targetNamespace="urn:other">` + test.target + `</xs:schema>`
 				fixtures := map[string]discoveryFixture{
 					"child.xsd": {id: "child.xsd", contents: `<xs:schema xmlns:xs="` + testXSDNamespace + `" targetNamespace="urn:nested-sequence"><xs:import namespace="urn:other" schemaLocation="other.xsd"/></xs:schema>`},
@@ -474,7 +474,7 @@ func TestNamedGroupChoiceNestedSequenceExcludedChildren(t *testing.T) {
 			{"mixed group and all", `<xs:group ref="g:Target"/><xs:all/>`, `<xs:all`, FailureInvalid, invalidSchemaCompositionCode},
 		} {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := nestedGroupSequenceSchema(profile.version, `<xs:sequence minOccurs="0" maxOccurs="0">`+test.child+`</xs:sequence>`)
+				root := nestedGroupSequenceSchema(profile.version, `<xs:sequence minOccurs="1"><xs:element ref="g:last"/></xs:sequence><xs:sequence minOccurs="0" maxOccurs="0">`+test.child+`</xs:sequence>`)
 				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 				assertZeroSchema(t, schema)
 				wantSpec := schemaSyntaxSpecRefForVersion(profile.factVersion)
@@ -496,46 +496,30 @@ func TestNamedGroupChoiceNestedSequenceExcludedPlacements(t *testing.T) {
 		for _, test := range []struct {
 			name, body, marker string
 		}{
-			{"named sequence", `<xs:group name="Outer"><xs:sequence><xs:sequence><xs:element ref="g:first"/></xs:sequence></xs:sequence></xs:group>`, `<xs:sequence><xs:element`},
-			{"direct complex choice", `<xs:complexType name="Container"><xs:choice><xs:sequence><xs:element ref="g:first"/></xs:sequence></xs:choice></xs:complexType>`, `<xs:sequence><xs:element`},
-			{"inline complex choice", `<xs:element name="root"><xs:complexType><xs:choice><xs:sequence><xs:element ref="g:first"/></xs:sequence></xs:choice></xs:complexType></xs:element>`, `<xs:sequence><xs:element`},
-			{"named ref target sequence", `<xs:group name="Outer"><xs:choice><xs:group ref="g:Target"/></xs:choice></xs:group><xs:group name="Target"><xs:sequence><xs:sequence><xs:element ref="g:first"/></xs:sequence></xs:sequence></xs:group>`, `<xs:sequence><xs:element`},
+			{"named sequence", `<xs:group name="Outer"><xs:sequence><xs:sequence><xs:element ref="g:first"/></xs:sequence><xs:sequence><xs:element ref="g:second"/></xs:sequence></xs:sequence></xs:group>`, `<xs:sequence><xs:element`},
+			{"direct complex choice", `<xs:complexType name="Container"><xs:choice><xs:sequence><xs:element ref="g:first"/></xs:sequence><xs:sequence><xs:element ref="g:second"/></xs:sequence></xs:choice></xs:complexType>`, `<xs:sequence><xs:element`},
+			{"inline complex choice", `<xs:element name="root"><xs:complexType><xs:choice><xs:sequence><xs:element ref="g:first"/></xs:sequence><xs:sequence><xs:element ref="g:second"/></xs:sequence></xs:choice></xs:complexType></xs:element>`, `<xs:sequence><xs:element`},
+			{"named ref target sequence", `<xs:group name="Outer"><xs:choice><xs:group ref="g:Target"/></xs:choice></xs:group><xs:group name="Target"><xs:sequence><xs:sequence><xs:element ref="g:first"/></xs:sequence><xs:sequence><xs:element ref="g:second"/></xs:sequence></xs:sequence></xs:group>`, `<xs:sequence><xs:element`},
 		} {
 			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:g="urn:nested-sequence" targetNamespace="urn:nested-sequence">` + test.body + `<xs:element name="first" type="xs:integer"/></xs:schema>`
+				root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:g="urn:nested-sequence" targetNamespace="urn:nested-sequence" version="` + profile.version + `">` + test.body + `<xs:element name="first" type="xs:integer"/><xs:element name="second" type="xs:integer"/></xs:schema>`
 				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 				assertZeroSchema(t, schema)
 				diagnostic := requireDiagnostic(t, err)
-				if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Loc() != namedGroupChoiceLoc(t, root, test.marker) || len(diagnostic.Related()) != 0 || !errors.Is(err, ErrUnsupported) {
-					t.Fatalf("excluded placement = %s, want unsupported at %s", diagnostic, test.marker)
+				wantSpec := schemaSyntaxSpecRefForVersion(profile.factVersion)
+				if test.name == "direct complex choice" || test.name == "inline complex choice" {
+					wantSpec = schemaSyntaxSpecRefForVersion(XSDVersion10)
+				}
+				if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Loc() != namedGroupChoiceLoc(t, root, test.marker) || diagnostic.SpecRef() != wantSpec || len(diagnostic.Related()) != 0 || !errors.Is(err, ErrUnsupported) {
+					t.Fatalf("excluded placement = %s, spec %s, want unsupported at %s", diagnostic, diagnostic.SpecRef(), test.marker)
 				}
 			})
 		}
 	}
 }
 
-func TestNamedGroupChoiceSecondNestedSequenceUnsupported(t *testing.T) {
-	for _, profile := range nestedGroupChoiceProfiles {
-		for _, test := range []struct {
-			name, first, second string
-		}{
-			{"authored", `<xs:sequence><xs:element ref="g:first"/></xs:sequence>`, `<xs:sequence><xs:group ref="g:Target"/></xs:sequence>`},
-			{"first omitted", `<xs:sequence minOccurs="0" maxOccurs="0"><xs:element ref="g:first"/></xs:sequence>`, `<xs:sequence><xs:group ref="g:Target"/></xs:sequence>`},
-			{"second omitted", `<xs:sequence><xs:element ref="g:first"/></xs:sequence>`, `<xs:sequence minOccurs="0" maxOccurs="0"><xs:group ref="g:Target"/></xs:sequence>`},
-			{"both omitted", `<xs:sequence minOccurs="0" maxOccurs="0"><xs:element ref="g:first"/></xs:sequence>`, `<xs:sequence minOccurs="0" maxOccurs="0"><xs:group ref="g:Target"/></xs:sequence>`},
-		} {
-			t.Run(profile.name+"/"+test.name, func(t *testing.T) {
-				root := nestedGroupSequenceSchema(profile.version, test.first+test.second)
-				schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
-				assertZeroSchema(t, schema)
-				diagnostic := requireDiagnostic(t, err)
-				want := namedGroupChoiceLoc(t, root, test.second)
-				if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Loc() != want || diagnostic.SpecRef() != schemaSyntaxSpecRefForVersion(profile.factVersion) || len(diagnostic.Related()) != 0 || !errors.Is(err, ErrUnsupported) {
-					t.Fatalf("second sequence = %s, want unsupported at %s", diagnostic, want)
-				}
-			})
-		}
-	}
+func TestNamedGroupChoiceSecondNestedSequenceOpaqueAndOmitted(t *testing.T) {
+	testRepeatedNestedOpaqueAndOmitted(t, "sequence", "urn:nested-sequence", nestedGroupSequenceSchema)
 }
 
 func TestNamedGroupChoiceSecondNestedSequenceInvalidAlternates(t *testing.T) {
@@ -568,8 +552,9 @@ func TestNamedGroupChoiceNestedSequenceConsumers(t *testing.T) { //nolint:gocogn
 		t.Run(profile.name, func(t *testing.T) {
 			root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" xmlns:g="urn:nested-sequence" targetNamespace="urn:nested-sequence" version="` + profile.version + `">
   <xs:element name="root" type="g:Container"/><xs:complexType name="Container"><xs:group ref="g:Outer"/></xs:complexType>
-  <xs:group name="Outer"><xs:choice><xs:sequence><xs:element ref="g:item"/></xs:sequence></xs:choice></xs:group>
+  <xs:group name="Outer"><xs:choice><xs:sequence><xs:element ref="g:item"/></xs:sequence><xs:sequence><xs:element ref="g:other"/></xs:sequence></xs:choice></xs:group>
   <xs:element name="item" type="xs:integer"/>
+  <xs:element name="other" type="xs:integer"/>
 </xs:schema>`
 			schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
 			if err != nil {
