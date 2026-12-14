@@ -33,8 +33,8 @@ Direct named-complex `xs:all`: ordered built-in/named effective
 integer/decimal/Boolean/string/token/NMTOKEN/negativeInteger/long/int/short/byte/unsignedLong,
 built-in/named normalizedString/positiveInteger/nonPositiveInteger/nonNegativeInteger,
 built-in/facet-free named effective language/anyURI locals; refs, exact bounds; consumers reject.
-Inline Boolean/integer/negativeInteger/decimal members query digit/inherited
-facets; inline bounds/enumeration and other kinds remain excluded.
+Inline Boolean: facet-free; integer/negativeInteger/decimal: local digits/inherited numeric facets.
+Explicit bounds/enumeration, other kinds excluded.
 Compatibility/Strict11: global-element inline complexType admits negative `xs:anyAttribute` with one empty default-bound sequence and no uses; omitted/strict/lax require absent `notQName`, skip admits empty. Named direct choice/sequence complex types admit QName-only negative `notQName` under strict/lax/skip; symbolic `notQName` with negative `notNamespace` rejects lax/skip. Consumers reject. [Contract](doc.go).
 
 ## CLI

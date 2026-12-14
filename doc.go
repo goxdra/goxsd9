@@ -167,8 +167,8 @@
 // forms use the admission-then-absence rule under every policy.
 // A direct xs:all on a named complex type retains one immutable ordered
 // AllParticle member view of local integer/decimal/Boolean declarations,
-// including inline atomic Boolean/integer/negativeInteger/decimal restrictions
-// with already supported local digit facets and inherited effective facets,
+// including inline Boolean restrictions without explicit facets and inline
+// integer/negativeInteger/decimal restrictions with local digit facets and inherited numeric facets,
 // built-in/named effective string/normalizedString/token/NMTOKEN/negativeInteger/
 // positiveInteger/nonPositiveInteger/nonNegativeInteger/long/int/short/byte/unsignedLong
 // declarations, built-in/facet-free named effective language/anyURI locals,
@@ -179,7 +179,7 @@
 // lexical forms under Strict10, including when their members would omit.
 // Type identities, reference and base locations, and exact occurrences persist;
 // inline complex members reject even at 0/0. Surviving duplicate names,
-// anonymous simple types, excluded member shapes, and other scalar types
+// other anonymous simple types, excluded member shapes, and other scalar types
 // return located diagnostics and no Schema. Other local owners remain gated.
 // ValidateInstance rejects modeled all
 // particles; GenerateGo returns nil output with an unsupported diagnostic.
