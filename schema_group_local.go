@@ -25,17 +25,27 @@ type schemaGroupWalkContext struct {
 }
 
 // validateSchemaModelGroupLocalOverlaps checks declaration consistency and
-// rejects attribution that cannot be proved from ordered group terms.
-func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, groups []schemaModelGroupResult, elements []schemaElementTypeResult, version XSDVersion) error { //nolint:gocognit // Compare leaves in lexical group order, including referenced groups.
-	if len(records) != len(groups) || len(records) != len(elements) {
+// rejects attribution that cannot be proved from ordered group and owner terms.
+func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, groups []schemaModelGroupResult, complexTypes []schemaComplexTypeResult, elements []schemaElementTypeResult, version XSDVersion) error { //nolint:gocognit // Compare leaves in lexical discovery order, including owner occurrences.
+	if len(records) != len(groups) || len(records) != len(complexTypes) || len(records) != len(elements) {
 		return newSchemaBridgeInvariant(Loc{}, "named-group local overlap results are incomplete")
 	}
 	hasLocal := make(map[ComponentID]bool)
 	for index, record := range records {
-		if record.modelGroup == nil || !groups[index].present || groups[index].particle == nil {
+		var particle Particle
+		if record.modelGroup != nil && groups[index].present {
+			particle = groups[index].particle
+		}
+		if (record.complexType != nil || record.element != nil && record.element.inlineComplexType != nil) && complexTypes[index].present {
+			particle = schemaGroupOwnerParticle(complexTypes[index].body)
+		}
+		if particle == nil {
 			continue
 		}
-		if !schemaGroupParticleHasLocal(groups[index].particle, records, groups, hasLocal) {
+		if record.modelGroup != nil && !schemaGroupParticleHasLocal(particle, records, groups, hasLocal) {
+			continue
+		}
+		if record.modelGroup == nil && !schemaGroupParticleReferencesLocalGroup(particle, records, groups, hasLocal) {
 			continue
 		}
 		seen := make([]schemaGroupLeaf, 0)
@@ -55,11 +65,44 @@ func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, grou
 			}
 			return nil
 		}
-		if err := walkSchemaGroupLeaves(groups[index].particle, records, groups, elements, hasLocal, make(map[ComponentID]bool), schemaGroupWalkContext{}, visit); err != nil {
+		if err := walkSchemaGroupLeaves(particle, records, groups, elements, hasLocal, make(map[ComponentID]bool), schemaGroupWalkContext{}, visit); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func schemaGroupOwnerParticle(body schemaComplexTypeBodyResult) Particle {
+	switch body := body.(type) {
+	case *schemaComplexTypeDirectBodyResult:
+		return body.particle
+	case *schemaComplexTypeExtensionBodyResult:
+		return body.particle
+	case *schemaComplexTypeGroupedExtensionBodyResult:
+		return schemaGroupOwnerParticle(body.content)
+	}
+	return nil
+}
+
+func schemaGroupParticleReferencesLocalGroup(particle Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, hasLocal map[ComponentID]bool) bool {
+	switch term := particle.(type) {
+	case ModelGroupReferenceParticle:
+		return schemaGroupParticleHasLocal(term, records, groups, hasLocal)
+	case ChoiceParticle:
+		return schemaGroupTermsReferenceLocalGroup(term.Alternatives(), records, groups, hasLocal)
+	case SequenceParticle:
+		return schemaGroupTermsReferenceLocalGroup(term.Particles(), records, groups, hasLocal)
+	}
+	return false
+}
+
+func schemaGroupTermsReferenceLocalGroup(terms []Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, hasLocal map[ComponentID]bool) bool {
+	for _, term := range terms {
+		if schemaGroupParticleReferencesLocalGroup(term, records, groups, hasLocal) {
+			return true
+		}
+	}
+	return false
 }
 
 func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaComponentRecord, version XSDVersion) error {
