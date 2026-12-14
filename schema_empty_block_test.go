@@ -283,6 +283,10 @@ func TestEmptyInlineComplexTypeNonemptyBlockRemainsUnsupported(t *testing.T) {
 				if d.Class() != FailureUnsupported || d.Code() != UnsupportedSchemaSyntaxCode || d.Loc() != wantLoc || d.SpecRef() != wantSpec || len(d.Related()) != 0 || !errors.Is(err, ErrUnsupported) || !errors.Is(err, errSchemaEmptyComplexBlockUnsupported) {
 					t.Fatalf("inline diagnostic = %s (%v), want XSD3003 at %s, spec %s", d, err, wantLoc, wantSpec)
 				}
+				const wantMessage = "inherited nonempty block on an inline empty complex type is not implemented"
+				if d.Message() != wantMessage || !errors.Is(d.Unwrap(), errSchemaEmptyComplexBlockUnsupported) || errSchemaEmptyComplexBlockUnsupported.Error() != wantMessage {
+					t.Fatalf("inline message/cause = %q/%v, want %q with preserved sentinel", d.Message(), d.Unwrap(), wantMessage)
+				}
 			})
 		}
 	}
