@@ -6,6 +6,7 @@ type schemaGroupLeaf struct {
 	name         QName
 	declaredType QName
 	loc          Loc
+	declaration  Loc
 	local        bool
 	reference    bool
 	anonymousID  SimpleTypeID
@@ -13,6 +14,14 @@ type schemaGroupLeaf struct {
 	sequence     *schemaSequenceParticle
 	position     int
 	exactlyOnce  bool
+	repeated     bool
+}
+
+type schemaGroupWalkContext struct {
+	via      Loc
+	sequence *schemaSequenceParticle
+	position int
+	repeated bool
 }
 
 // validateSchemaModelGroupLocalOverlaps checks declaration consistency and
@@ -46,7 +55,7 @@ func validateSchemaModelGroupLocalOverlaps(records []schemaComponentRecord, grou
 			}
 			return nil
 		}
-		if err := walkSchemaGroupLeaves(groups[index].particle, records, groups, elements, Loc{}, hasLocal, make(map[ComponentID]bool), nil, 0, visit); err != nil {
+		if err := walkSchemaGroupLeaves(groups[index].particle, records, groups, elements, hasLocal, make(map[ComponentID]bool), schemaGroupWalkContext{}, visit); err != nil {
 			return err
 		}
 	}
@@ -61,7 +70,7 @@ func schemaGroupLeafConflict(first, later schemaGroupLeaf, records []schemaCompo
 		if schemaGroupLeavesHaveInconsistentTypes(first, later) {
 			return newSchemaGroupElementConsistencyDiagnostic(later, first, version)
 		}
-		if first.local && later.local && first.sequence != nil && first.sequence == later.sequence && first.sequence.occurrences.String() == "1/1" && first.position < later.position && first.exactlyOnce {
+		if first.local && later.local && first.sequence != nil && first.sequence == later.sequence && !first.repeated && !later.repeated && first.position < later.position && first.exactlyOnce {
 			return nil
 		}
 		return newSchemaGroupOverlapDiagnostic(later, first, version)
@@ -118,13 +127,13 @@ func schemaGroupTermsHaveLocal(terms []Particle, records []schemaComponentRecord
 	return present
 }
 
-func walkSchemaGroupLeaves(particle Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, elements []schemaElementTypeResult, via Loc, hasLocal, visitedRefOnly map[ComponentID]bool, sequence *schemaSequenceParticle, position int, visit func(schemaGroupLeaf) error) error { //nolint:gocognit // Each resolved particle variant contributes its ordered leaf projection.
+func walkSchemaGroupLeaves(particle Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, elements []schemaElementTypeResult, hasLocal, visitedRefOnly map[ComponentID]bool, context schemaGroupWalkContext, visit func(schemaGroupLeaf) error) error { //nolint:gocognit // Each resolved particle variant contributes its ordered leaf projection.
 	switch term := particle.(type) {
 	case ElementParticle:
 		if term.facts == nil {
 			return newSchemaBridgeInvariant(Loc{}, "model-group local element has no facts")
 		}
-		leaf := schemaGroupLeaf{name: term.Name(), declaredType: term.DeclaredType(), loc: schemaGroupLeafLoc(term.Loc(), via), local: true, sequence: sequence, position: position, exactlyOnce: term.Occurrences().String() == "1/1"}
+		leaf := schemaGroupLeaf{name: term.Name(), declaredType: term.DeclaredType(), loc: schemaGroupLeafLoc(term.Loc(), context.via), declaration: term.Loc(), local: true, sequence: context.sequence, position: context.position, exactlyOnce: term.Occurrences().String() == "1/1", repeated: context.repeated}
 		if reference, ok := term.TypeReference(); ok && reference.IsAnonymous() {
 			id, hasID := reference.AnonymousID()
 			if !hasID || id.IsZero() {
@@ -142,7 +151,7 @@ func walkSchemaGroupLeaves(particle Particle, records []schemaComponentRecord, g
 		if index < 0 || records[index].element == nil {
 			return newSchemaBridgeInvariant(term.RefLoc(), "model-group element reference target has no element input")
 		}
-		leaf := schemaGroupLeaf{name: term.Ref(), declaredType: records[index].element.declaredType, loc: schemaGroupLeafLoc(term.RefLoc(), via), reference: true}
+		leaf := schemaGroupLeaf{name: term.Ref(), declaredType: records[index].element.declaredType, loc: schemaGroupLeafLoc(term.RefLoc(), context.via), declaration: term.RefLoc(), reference: true}
 		if elements[index].hasTypeReference && elements[index].typeReference.kind == SimpleTypeReferenceAnonymous {
 			if !elements[index].typeReference.hasAnonymousID || elements[index].typeReference.anonymousID.IsZero() {
 				return newSchemaBridgeInvariant(term.RefLoc(), "model-group referenced anonymous element has no type node identity")
@@ -152,42 +161,63 @@ func walkSchemaGroupLeaves(particle Particle, records []schemaComponentRecord, g
 		}
 		return visit(leaf)
 	case ModelGroupReferenceParticle:
-		if term.facts == nil {
-			return newSchemaBridgeInvariant(Loc{}, "model-group reference has no facts")
-		}
-		id := term.TargetID()
-		index := schemaGroupRecordByID(records, id)
-		if index < 0 || !groups[index].present || groups[index].particle == nil {
-			return newSchemaBridgeInvariant(term.RefLoc(), "model-group reference target has no particle")
-		}
-		if !hasLocal[id] && visitedRefOnly[id] {
-			return nil
-		}
-		if !hasLocal[id] {
-			visitedRefOnly[id] = true
-		}
-		return walkSchemaGroupLeaves(groups[index].particle, records, groups, elements, term.RefLoc(), hasLocal, visitedRefOnly, nil, 0, visit)
+		return walkSchemaGroupReferenceLeaves(term, records, groups, elements, hasLocal, visitedRefOnly, context, visit)
 	case ChoiceParticle:
 		if term.facts == nil {
 			return newSchemaBridgeInvariant(Loc{}, "model-group choice has no facts")
 		}
-		return walkSchemaGroupTerms(term.facts.alternatives, records, groups, elements, via, hasLocal, visitedRefOnly, nil, visit)
+		context.sequence = nil
+		context.repeated = context.repeated || schemaGroupOccurrenceMayRepeat(term.facts.occurrences)
+		return walkSchemaGroupTerms(term.facts.alternatives, records, groups, elements, hasLocal, visitedRefOnly, context, visit)
 	case SequenceParticle:
 		if term.facts == nil {
 			return newSchemaBridgeInvariant(Loc{}, "model-group sequence has no facts")
 		}
-		return walkSchemaGroupTerms(term.facts.particles, records, groups, elements, via, hasLocal, visitedRefOnly, term.facts, visit)
+		context.sequence = term.facts
+		context.repeated = context.repeated || schemaGroupOccurrenceMayRepeat(term.facts.occurrences)
+		return walkSchemaGroupTerms(term.facts.particles, records, groups, elements, hasLocal, visitedRefOnly, context, visit)
 	}
 	return newSchemaBridgeInvariant(particle.Loc(), "model-group has an unknown resolved particle")
 }
 
-func walkSchemaGroupTerms(terms []Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, elements []schemaElementTypeResult, via Loc, hasLocal, visitedRefOnly map[ComponentID]bool, sequence *schemaSequenceParticle, visit func(schemaGroupLeaf) error) error {
+func walkSchemaGroupReferenceLeaves(term ModelGroupReferenceParticle, records []schemaComponentRecord, groups []schemaModelGroupResult, elements []schemaElementTypeResult, hasLocal, visitedRefOnly map[ComponentID]bool, context schemaGroupWalkContext, visit func(schemaGroupLeaf) error) error {
+	if term.facts == nil {
+		return newSchemaBridgeInvariant(Loc{}, "model-group reference has no facts")
+	}
+	id := term.TargetID()
+	index := schemaGroupRecordByID(records, id)
+	if index < 0 || !groups[index].present || groups[index].particle == nil {
+		return newSchemaBridgeInvariant(term.RefLoc(), "model-group reference target has no particle")
+	}
+	if !hasLocal[id] && visitedRefOnly[id] {
+		return nil
+	}
+	if !hasLocal[id] {
+		visitedRefOnly[id] = true
+	}
+	repeats := schemaGroupOccurrenceMayRepeat(term.facts.occurrences)
+	if repeats || !context.repeated || context.via.IsZero() {
+		context.via = term.RefLoc()
+	}
+	context.sequence = nil
+	context.position = 0
+	context.repeated = context.repeated || repeats
+	return walkSchemaGroupLeaves(groups[index].particle, records, groups, elements, hasLocal, visitedRefOnly, context, visit)
+}
+
+func walkSchemaGroupTerms(terms []Particle, records []schemaComponentRecord, groups []schemaModelGroupResult, elements []schemaElementTypeResult, hasLocal, visitedRefOnly map[ComponentID]bool, context schemaGroupWalkContext, visit func(schemaGroupLeaf) error) error {
 	for position, term := range terms {
-		if err := walkSchemaGroupLeaves(term, records, groups, elements, via, hasLocal, visitedRefOnly, sequence, position, visit); err != nil {
+		context.position = position
+		if err := walkSchemaGroupLeaves(term, records, groups, elements, hasLocal, visitedRefOnly, context, visit); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func schemaGroupOccurrenceMayRepeat(occurrences particleOccurrenceRange) bool {
+	maximum := occurrences.maximum.String()
+	return maximum != "0" && maximum != "1"
 }
 
 func schemaGroupLeafLoc(declaration, via Loc) Loc {
@@ -243,7 +273,11 @@ func newSchemaGroupElementConsistencyDiagnostic(later, first schemaGroupLeaf, ve
 
 func newSchemaGroupOverlapDiagnostic(later, first schemaGroupLeaf, version XSDVersion) Diagnostic {
 	diagnostic := newSchemaSyntaxUnsupportedForVersion(later.loc, fmt.Sprintf("named model-group elements %q and %q require unimplemented attribution checks", first.name, later.name), version)
-	diagnostic.related = []Loc{first.loc}
+	related := first.loc
+	if related == later.loc && !first.declaration.IsZero() {
+		related = first.declaration
+	}
+	diagnostic.related = []Loc{related}
 	diagnostic.specRef = schemaGroupNonAmbiguousSpecRef(version)
 	return diagnostic
 }
