@@ -19,17 +19,18 @@ Untyped global elements expose abstract/nillable facts/`Loc`s; consumers reject.
 [contract](doc.go), [architecture](ARCHITECTURE.md#schema-model), [occurrences](docs/decisions/0007-particle-occurrence.md).
 
 Empty-base anonymous extensions query ref-only choices/nested group-ref/element-ref sequences; bounds/order/`Loc`s/wildcards persist, deeper nesting/attributes reject.
-Anonymous empty-base ref-sequences: built-in `xs:token`/`xs:anyURI`; consumers reject.
 Named/global-inline wildcard-only restrictions query ##any/##other/positive-set subsets of empty/use-free named bases; consumers reject.
-Named-group sequence/nested-choice: built-in/named integer/string/token, inline
-anonymous Boolean/integer/negativeInteger/decimal restrictions; consumers reject.
+Named-group choices and their one nested sequence, plus named-group sequences and
+their one nested choice, query built-in/named atomic string/normalizedString/token/
+NMTOKEN and integer-family locals with facets. Sequence-side
+inline anonymous Boolean/integer/negativeInteger/decimal restrictions query;
+choice-side inline locals and consumers reject.
 Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
 named-complex direct choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
 `GenerateGo` supports eligible typed Boolean/integer/decimal global refs in
 default direct choices and integer/decimal refs in default direct sequences.
 Named choice/sequence and empty-base direct-sequence/grouped extensions query
 built-in/named short/int/byte/unsignedLong attributes; consumers reject.
-Named empty/direct-choice/direct-sequence/direct-all/direct-group/direct-sequence-extension owners and named G0 grouped extensions over supported empty/use-free bases query built-in/named facet-free QName local attributes; consumers reject.
 Direct named-complex `xs:all`: ordered built-in/named effective
 integer/decimal/Boolean/string/token/NMTOKEN/negativeInteger/long/int/short/byte/unsignedLong,
 built-in/named normalizedString/positiveInteger/nonPositiveInteger/nonNegativeInteger,

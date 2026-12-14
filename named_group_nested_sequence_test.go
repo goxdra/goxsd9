@@ -466,7 +466,6 @@ func TestNamedGroupChoiceNestedSequenceExcludedChildren(t *testing.T) {
 		}{
 			{"deeper choice", `<xs:choice><xs:element ref="g:first"/></xs:choice>`, `<xs:choice><xs:element`, FailureUnsupported, UnsupportedSchemaSyntaxCode},
 			{"deeper sequence", `<xs:sequence><xs:element ref="g:first"/></xs:sequence>`, `<xs:sequence><xs:element`, FailureUnsupported, UnsupportedSchemaSyntaxCode},
-			{"local declaration", `<xs:element name="local" type="xs:integer"/>`, `<xs:element name="local"`, FailureUnsupported, UnsupportedSchemaSyntaxCode},
 			{"wildcard", `<xs:any/>`, `<xs:any`, FailureUnsupported, UnsupportedSchemaSyntaxCode},
 			{"all", `<xs:all/>`, `<xs:all`, FailureInvalid, invalidSchemaCompositionCode},
 			{"mixed group and deeper choice", `<xs:group ref="g:Target"/><xs:choice><xs:element ref="g:first"/></xs:choice>`, `<xs:choice><xs:element`, FailureUnsupported, UnsupportedSchemaSyntaxCode},

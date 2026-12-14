@@ -250,21 +250,19 @@ func TestSchemaLocalElementBlockReferenceAndUnsupportedBoundaries(t *testing.T) 
 			assertSchemaLocalBlockError(t, schema, err, root, diagnosticSchemaElementReferenceBlockCode, schemaElementReferenceBlockSpecRef(profile.version), errSchemaElementReferenceBlock, `block="extension"`, "local element ref cannot combine with \"block\"")
 		})
 
-		t.Run(profile.name+"/named group unsupported", func(t *testing.T) {
+		t.Run(profile.name+"/named group local", func(t *testing.T) {
 			root := `<xs:schema xmlns:xs="` + testXSDNamespace + `" version="` + string(profile.version) + `"><xs:group name="Group"><xs:choice><xs:element name="value" type="xs:integer" block="extension"/></xs:choice></xs:group></xs:schema>`
 			schema, err := discoverTestSchemaWithPolicy(t, root, nil, profile.policy)
-			if err == nil {
-				t.Fatal("discoverSchema accepted a valid block policy on an unsupported named-group shape")
+			if err != nil {
+				t.Fatal(err)
 			}
-			if schema.storage != nil || len(schema.Components()) != 0 {
-				t.Fatal("unsupported named-group shape returned a partial schema")
+			choice, ok := namedSequenceGroup(t, schema, "", "Group").Particle().(ChoiceParticle)
+			if !ok || len(choice.Alternatives()) != 1 {
+				t.Fatalf("named group choice = %T", choice)
 			}
-			diagnostic := requireDiagnostic(t, err)
-			if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode {
-				t.Fatalf("diagnostic = %s, want unsupported/%s", diagnostic, UnsupportedSchemaSyntaxCode)
-			}
-			if diagnostic.Loc() != schemaBlockTestAttributeLoc(t, "root.xsd", root, `block="extension"`) {
-				t.Fatalf("diagnostic location = %s, want block attribute", diagnostic.Loc())
+			local, ok := choice.Alternatives()[0].(ElementParticle)
+			if !ok || !reflect.DeepEqual(local.DisallowedSubstitutions(), []string{"extension"}) || local.DisallowedSubstitutionsLoc() != schemaBlockTestAttributeLoc(t, "root.xsd", root, `block="extension"`) {
+				t.Fatalf("named-group local block facts = %T/%v", choice.Alternatives()[0], local.DisallowedSubstitutions())
 			}
 		})
 	}

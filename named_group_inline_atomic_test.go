@@ -371,7 +371,8 @@ func TestNamedGroupInlineAtomicPlacementExclusions(t *testing.T) {
 	inline := groupInlineAtomic("v", "xs:integer", "", "")
 	for _, profile := range nestedGroupChoiceProfiles {
 		for _, test := range []struct{ name, model, marker string }{
-			{"direct choice", `<xs:choice>` + inline + `</xs:choice>`, `<xs:element name="v"`},
+			{"direct choice", `<xs:choice>` + inline + `</xs:choice>`, `<xs:simpleType>`},
+			{"nested sequence choice", `<xs:choice><xs:sequence>` + inline + `</xs:sequence></xs:choice>`, `<xs:simpleType>`},
 			{"nested sequence", `<xs:sequence><xs:sequence>` + inline + `</xs:sequence></xs:sequence>`, `<xs:sequence><xs:element name="v"`},
 			{"all group", `<xs:all>` + inline + `</xs:all>`, `<xs:all>`},
 		} {
