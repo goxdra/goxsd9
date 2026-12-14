@@ -6097,8 +6097,8 @@ func validateNamedModelGroupChoice(element *syntaxElement, version XSDVersion) e
 			sequenceSeen = true
 			continue
 		}
-		if err := validateNamedModelGroupChild(child, version, "choice", false, &candidate); err != nil {
-			return err
+		if err := validateNamedModelGroupChild(child, version, "choice", true, &candidate); err != nil {
+			return schemaInvalidWithSpecRef(err, schemaGroupParticleSpecRef(version))
 		}
 	}
 	return candidate.err()
@@ -6114,7 +6114,7 @@ func validateNamedModelGroupNestedSequence(element *syntaxElement, version XSDVe
 		return err
 	}
 	candidate.merge(versionNamedModelGroupCandidate(collectedCandidate, version))
-	if err := validateNamedModelGroupChildren(children, version, "sequence", false, &candidate); err != nil {
+	if err := validateNamedModelGroupChildren(children, version, "sequence", true, &candidate); err != nil {
 		return schemaInvalidWithSpecRef(err, schemaGroupParticleSpecRef(version))
 	}
 	return candidate.err()

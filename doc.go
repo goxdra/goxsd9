@@ -23,7 +23,7 @@
 // Restrictions, list items, and union members may reference it. Direct,
 // named-typed, and inline atomic-restriction global elements are queryable;
 // list/union-typed global elements reject. Direct named-complex choices,
-// sequences, direct xs:all, and named-group sequences with their one nested choice
+// sequences, direct xs:all, and named-group choices/sequences with their one nested sequence/choice
 // retain built-in and supported named effective
 // xs:normalizedString local element particles for queries, including inherited
 // string facets and exact occurrences. Other mapped nonzero placements reject
@@ -238,8 +238,9 @@
 // excluded. NCName instance validation and Go generation remain unsupported.
 // Token/NMTOKEN current-state matrix: explicitly typed built-in or supported
 // named local particles in direct choices, sequences, and bounded
-// extensions are modeled and queryable. Named-group sequences and their one
-// nested choice query built-in/named effective token/NMTOKEN locals with copied
+// extensions are modeled and queryable. Named-group choices and their one
+// nested sequence, plus sequences and their one nested choice, query
+// built-in/named effective token/NMTOKEN locals with copied
 // facts; owning group refs reject both consumers at RefLoc. Direct xs:all models
 // built-in/named effective token/NMTOKEN locals; inline token/NMTOKEN locals remain excluded there,
 // and both consumers reject xs:all. Only non-extension default-occurrence
@@ -570,8 +571,9 @@
 // sequences, direct nested groups, wildcards, local declarations, deeper
 // nesting, other owners, and attributes combined with these forms reject.
 // Validation and generation reject the admitted extension.
-// Named sequences and their one nested choice retain explicitly typed built-in
-// or named atomic integer/string/token local elements with copied type facts,
+// Named choices and their one nested sequence, as well as named sequences and
+// their one nested choice, retain explicitly typed built-in or named atomic
+// integer/string/normalizedString/token/NMTOKEN local elements with copied type facts,
 // QName, source location, and exact bounds. Chameleon unprefixed named type
 // references adopt the effective namespace; standalone documents retain no
 // namespace. Differing types for one expanded name fail; unresolved attribution
@@ -581,8 +583,9 @@
 // or Walk entry. Inline simple 0/0 leaves omit only after supported semantic
 // resolution; untyped 0/0 leaves omit after their checks. Invalid base/facet
 // dependencies, policy failures, and unsupported resolver/facet exits diagnose
-// before omission and publish no Schema. Other nonzero inline kinds,
-// untyped locals, deeper compositors, and broader model-group references reject.
+// before omission and publish no Schema. Choice-side inline locals, other
+// nonzero inline kinds, untyped locals, deeper compositors, and broader
+// model-group references reject.
 // Direct/indirect named-group cycles fail schema admission with invalid XSD3062
 // at the closing ref and related path; no Schema is published. Reference targets
 // are resolved and traversed before an effective 0/0 term is omitted.

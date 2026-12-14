@@ -669,11 +669,6 @@ func TestNamedGroupLocalConsistencyAndAttributionGate(t *testing.T) {
 				code: diagnosticSchemaGroupElementConsistencyCode, spec: schemaGroupElementConsistencySpecRef(profile.factVersion), class: FailureInvalid, cause: errSchemaGroupElementConsistency,
 			},
 			{
-				name: "same local type needs attribution", terms: `<xs:element name="v" type="xs:integer"/><xs:element name="v" type="xs:integer" minOccurs="0"/>`,
-				marker: `<xs:element name="v" type="xs:integer" minOccurs="0"`, related: `<xs:element name="v" type="xs:integer"/>`,
-				code: UnsupportedSchemaSyntaxCode, spec: schemaGroupNonAmbiguousSpecRef(profile.factVersion), class: FailureUnsupported,
-			},
-			{
 				name: "nested alternatives", terms: `<xs:choice><xs:element name="v" type="xs:integer"/><xs:element name="v" type="xs:integer" minOccurs="0"/></xs:choice>`,
 				marker: `<xs:element name="v" type="xs:integer" minOccurs="0"`, related: `<xs:element name="v" type="xs:integer"/>`,
 				code: UnsupportedSchemaSyntaxCode, spec: schemaGroupNonAmbiguousSpecRef(profile.factVersion), class: FailureUnsupported,

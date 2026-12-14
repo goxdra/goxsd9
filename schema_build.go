@@ -2572,7 +2572,7 @@ func schemaModelGroupInputFromElementWithFacts(element *syntaxElement, facts sch
 			version,
 		)
 	}
-	choice, err := schemaNamedModelGroupChoiceInput(model, facts, version, false)
+	choice, err := schemaNamedModelGroupChoiceInput(model, facts, version, true)
 	if err != nil {
 		return nil, err
 	}
@@ -2626,7 +2626,7 @@ func schemaNamedModelGroupSequenceTermInput(model *syntaxElement, facts schemaDo
 		if !ok || child.name.local == "annotation" {
 			continue
 		}
-		particle, err := schemaNamedModelGroupTermInput(child, facts, version, "sequence", false)
+		particle, err := schemaNamedModelGroupTermInput(child, facts, version, "sequence", true)
 		if err != nil {
 			return nil, err
 		}
@@ -9655,6 +9655,10 @@ func (resolver *schemaModelGroupResolver) cycleDiagnostic(index int, closing Loc
 }
 
 func (resolver *schemaModelGroupResolver) resolveChoice(input *schemaChoiceParticleInput, owner schemaComponentRecord) (Particle, error) {
+	return resolver.resolveChoiceWithInline(input, owner, false)
+}
+
+func (resolver *schemaModelGroupResolver) resolveChoiceWithInline(input *schemaChoiceParticleInput, owner schemaComponentRecord, allowInline bool) (Particle, error) {
 	alternatives := make([]Particle, 0, len(input.alternatives))
 	seenElements := make(map[QName]Loc)
 	for _, term := range input.alternatives {
@@ -9662,19 +9666,19 @@ func (resolver *schemaModelGroupResolver) resolveChoice(input *schemaChoiceParti
 		var err error
 		switch typed := term.(type) {
 		case schemaElementParticleInput:
-			particle, err = resolver.resolveChoiceElement(typed, owner, seenElements)
+			particle, err = resolver.resolveChoiceElement(typed, owner, seenElements, allowInline)
 		case *schemaElementParticleInput:
 			if typed == nil {
 				return nil, newSchemaBridgeInvariant(input.loc, "model group choice has a nil element input")
 			}
-			particle, err = resolver.resolveChoiceElement(*typed, owner, seenElements)
+			particle, err = resolver.resolveChoiceElement(*typed, owner, seenElements, allowInline)
 		case *schemaModelGroupReferenceParticleInput:
 			particle, err = resolver.resolveChoiceGroup(typed, owner)
 		case *schemaSequenceParticleInput:
 			if typed == nil {
 				return nil, newSchemaBridgeInvariant(input.loc, "model group choice has a nil sequence input")
 			}
-			particle, err = resolver.resolveSequence(typed, owner)
+			particle, err = resolver.resolveSequenceWithInline(typed, owner, false)
 		default:
 			return nil, newSchemaBridgeInvariant(input.loc, "model group choice has an unsupported term input")
 		}
@@ -9691,9 +9695,9 @@ func (resolver *schemaModelGroupResolver) resolveChoice(input *schemaChoiceParti
 	return ChoiceParticle{facts: &schemaChoiceParticle{loc: input.loc, occurrences: input.occurrences.clone(), alternatives: alternatives}}, nil
 }
 
-func (resolver *schemaModelGroupResolver) resolveChoiceElement(input schemaElementParticleInput, owner schemaComponentRecord, seen map[QName]Loc) (Particle, error) {
+func (resolver *schemaModelGroupResolver) resolveChoiceElement(input schemaElementParticleInput, owner schemaComponentRecord, seen map[QName]Loc, allowInline bool) (Particle, error) {
 	if input.reference == nil {
-		return resolver.resolveLocalElement(input, owner)
+		return resolver.resolveLocalElement(input, owner, allowInline)
 	}
 	particle, err := resolveSchemaElementReferenceParticle(input, owner, resolver.records, resolver.byName, resolver.visibleSources, resolver.version)
 	if err != nil {
@@ -9724,10 +9728,14 @@ func (resolver *schemaModelGroupResolver) resolveChoiceGroup(input *schemaModelG
 }
 
 func (resolver *schemaModelGroupResolver) resolveSequence(input *schemaSequenceParticleInput, owner schemaComponentRecord) (Particle, error) {
+	return resolver.resolveSequenceWithInline(input, owner, true)
+}
+
+func (resolver *schemaModelGroupResolver) resolveSequenceWithInline(input *schemaSequenceParticleInput, owner schemaComponentRecord, allowInline bool) (Particle, error) {
 	particles := make([]Particle, 0, len(input.particles))
 	seenReferences := make(map[QName]Loc)
 	for _, termInput := range input.particles {
-		particle, err := resolver.resolveSequenceTerm(termInput, owner, seenReferences, input.loc)
+		particle, err := resolver.resolveSequenceTerm(termInput, owner, seenReferences, input.loc, allowInline)
 		if err != nil {
 			return nil, err
 		}
@@ -9746,12 +9754,12 @@ func (resolver *schemaModelGroupResolver) resolveSequence(input *schemaSequenceP
 	return SequenceParticle{facts: sequence}, nil
 }
 
-func (resolver *schemaModelGroupResolver) resolveSequenceTerm(term schemaParticleTermInput, owner schemaComponentRecord, seen map[QName]Loc, loc Loc) (Particle, error) {
+func (resolver *schemaModelGroupResolver) resolveSequenceTerm(term schemaParticleTermInput, owner schemaComponentRecord, seen map[QName]Loc, loc Loc, allowInline bool) (Particle, error) {
 	if choice, ok := term.(*schemaChoiceParticleInput); ok {
 		if choice == nil {
 			return nil, newSchemaBridgeInvariant(loc, "model group sequence has a nil choice input")
 		}
-		return resolver.resolveChoice(choice, owner)
+		return resolver.resolveChoiceWithInline(choice, owner, true)
 	}
 	if group, ok := term.(*schemaModelGroupReferenceParticleInput); ok {
 		return resolver.resolveChoiceGroup(group, owner)
@@ -9761,12 +9769,12 @@ func (resolver *schemaModelGroupResolver) resolveSequenceTerm(term schemaParticl
 		return nil, newSchemaBridgeInvariant(loc, "model group sequence has an unsupported term input")
 	}
 	if element.reference == nil {
-		return resolver.resolveLocalElement(element, owner)
+		return resolver.resolveLocalElement(element, owner, allowInline)
 	}
 	return resolver.resolveSequenceElement(element, owner, seen)
 }
 
-func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElementParticleInput, owner schemaComponentRecord) (Particle, error) { //nolint:gocognit // Resolve/omit each local type form before constructing an immutable particle.
+func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElementParticleInput, owner schemaComponentRecord, allowInline bool) (Particle, error) { //nolint:gocognit // Resolve/omit each local type form before constructing an immutable particle.
 	if input.typeInput == nil {
 		if !input.occurrences.mapsToParticle() {
 			return nil, nil
@@ -9780,6 +9788,9 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		_, err := resolver.simpleTypes.resolver.resolveInput(input.typeInput.inlineSimpleType, input.typeInput.typeLoc, true, owner.id.Source(), resolver.version)
 		if err != nil {
 			return nil, versionDefaultNamedModelGroupSyntaxUnsupported(err, resolver.version)
+		}
+		if !allowInline {
+			return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group choice-side inline local element types are not implemented", resolver.version)
 		}
 		if !input.occurrences.mapsToParticle() {
 			return nil, nil

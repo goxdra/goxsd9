@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-func TestNamedGroupDirectChoiceRejectsExcludedLocalDeclarations(t *testing.T) {
+func TestNamedGroupDirectChoiceAdmitsPinnedLocalDeclarations(t *testing.T) {
 	tests := []struct {
 		name      string
 		policy    LanguagePolicy
@@ -46,7 +46,16 @@ func TestNamedGroupDirectChoiceRejectsExcludedLocalDeclarations(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			root := namedGroupChoiceSchema(test.version, test.groupName, "", "", test.children)
 			schema, err := discoverTestSchemaWithPolicy(t, root, nil, test.policy)
-			assertNamedGroupChoiceUnsupported(t, schema, err, root, test.marker)
+			if err != nil {
+				t.Fatal(err)
+			}
+			choice, ok := namedSequenceGroup(t, schema, "", test.groupName).Particle().(ChoiceParticle)
+			if !ok || len(choice.Alternatives()) == 0 {
+				t.Fatalf("named group choice = %T", choice)
+			}
+			if local, ok := choice.Alternatives()[0].(ElementParticle); !ok || local.Loc() != namedGroupChoiceLoc(t, root, test.marker) || local.DeclaredType() != mustTestQName(t, testXSDNamespace, "string") {
+				t.Fatalf("first typed local = %T", choice.Alternatives()[0])
+			}
 		})
 	}
 }

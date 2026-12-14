@@ -49,12 +49,10 @@ Missing bases, widening, final, cycles invalidate; missing derived
 wildcards, richer bodies, consumers are unsupported.
 Grouped/sequence IDs persist; ID/list/union and nested `inheritable` excluded.
 SimpleContent: base/type/use `Loc`s, nil particle; dependencies first. Boolean/string/integer/decimal, policy-gated `precisionDecimal`.
-Attribute-free named simpleContent queries facet-free language/anyURI; restrictions/consumers reject.
-Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; remaining extensions query-only.
 Syntax/policy/occurrences precede mapping; refs precede omission.
-Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
-Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
-Choices reject substitution overlaps; attribution unchecked. [Contract](doc.go).
+Named-complex choice/sequence, named-group choice/nested-sequence/sequence/nested-choice: `targetNamespace` admitted by Compatibility/Strict11; Strict10 reports located unsupported edition mismatch; absent/mismatched owners, form/ref conflicts invalidate.
+Direct named-complex choices reject substitution overlaps; attribution unchecked. [Contract](doc.go).
+Named-group choice/nested-sequence/sequence/nested-choice built-in/named atomic string/normalizedString/token/NMTOKEN and integer locals retain existing effective facets; choice-side inline locals reject.
 Named-group sequence/nested-choice inline Boolean/integer/negativeInteger/decimal: facts/IDs/occurrences.
 Empty-base anonymous extensions: ref-only choice and/or nested group/element-ref sequence; bounds/order/targets/`Loc`s/wildcard persist.
 Deeper nesting/groups/wildcards/locals/attributes reject.
@@ -156,5 +154,4 @@ Nonzero inline `nonNegativeInteger` has no schema; valid `0/0` terms omit.
 
 ## Conformance
 
-W3C artifacts classify pass/conformance/unsupported/resolution/internal
-outcomes; XSD 1.0 envelope/DTD order checked.
+W3C artifacts classify pass/conformance/unsupported/resolution/internal outcomes; XSD 1.0 envelope/DTD order checked.
