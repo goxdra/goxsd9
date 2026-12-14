@@ -452,6 +452,169 @@ func TestRepeatedNamedGroupLocalPositionProof(t *testing.T) { //nolint:gocognit 
 	}
 }
 
+func TestRepeatedNamedGroupEffectiveTypeConsistency(t *testing.T) { //nolint:gocognit // Each public profile distinguishes effective identity, lexical order, and omission.
+	for _, profile := range nestedGroupChoiceProfiles {
+		for _, target := range []struct {
+			name, global, localType, extra string
+			matches                        bool
+		}{
+			{"anonymous simple", `<xs:element name="a"><xs:simpleType><xs:restriction base="xs:boolean"/></xs:simpleType></xs:element>`, "xs:integer", "", false},
+			{"anonymous complex", `<xs:element name="a"><xs:complexType><xs:sequence><xs:element name="z" type="xs:integer"/></xs:sequence></xs:complexType></xs:element>`, "xs:integer", "", false},
+			{"default anyType", `<xs:element name="a"/>`, "xs:integer", "", false},
+			{"matching builtin", `<xs:element name="a" type="xs:integer"/>`, "xs:integer", "", true},
+			{"matching named", `<xs:element name="a" type="g:Count"/>`, "g:Count", `<xs:simpleType name="Count"><xs:restriction base="xs:integer"/></xs:simpleType>`, true},
+		} {
+			for _, localFirst := range []bool{true, false} {
+				order := "reference first"
+				if localFirst {
+					order = "local first"
+				}
+				for _, bounds := range []struct{ name, attrs string }{
+					{"mandatory", ""},
+					{"optional", ` minOccurs="0"`},
+					{"omitted", ` minOccurs="0" maxOccurs="0"`},
+				} {
+					t.Run(profile.name+"/"+target.name+"/"+order+"/"+bounds.name, func(t *testing.T) {
+						local := `<xs:choice><xs:element name="a" type="` + target.localType + `"/></xs:choice>`
+						ref := `<xs:choice><xs:element ref="g:a"/></xs:choice>`
+						first, later := local, ref
+						if !localFirst {
+							first, later = ref, local
+						}
+						first = strings.Replace(first, `<xs:choice>`, `<xs:choice`+bounds.attrs+`>`, 1)
+						root := repeatedGroupSource(profile.version, `<xs:sequence>`+first+later+`</xs:sequence>`)
+						root = strings.Replace(root, `<xs:element name="a" type="xs:integer"/><xs:element name="b"`, target.global+`<xs:element name="b"`, 1)
+						root = strings.Replace(root, `</xs:schema>`, target.extra+`</xs:schema>`, 1)
+						schema, err := parseReferenceChoicePublic(t, root, profile.policy)
+						if bounds.name == "omitted" {
+							if err != nil {
+								t.Fatalf("omitted particle: %v", err)
+							}
+							sequence, ok := repeatedGroupDefinition(t, schema).Particle().(SequenceParticle)
+							if !ok || len(sequence.Particles()) != 1 || sequence.Particles()[0].Loc() != namedGroupChoiceLoc(t, root, later[:strings.Index(later, `>`)+1]) {
+								t.Fatalf("omitted projection = %v", sequence)
+							}
+							return
+						}
+						if !target.matches {
+							assertZeroSchema(t, schema)
+							assertRepeatedGroupTypeConsistencyDiagnostic(t, root, err, profile.factVersion, localFirst, target.localType)
+							return
+						}
+						if bounds.name == "optional" {
+							assertZeroSchema(t, schema)
+							assertRepeatedGroupMatchingTypeUPA(t, root, err, profile.factVersion, localFirst, target.localType)
+							return
+						}
+						if err != nil {
+							t.Fatal(err)
+						}
+						sequence, ok := repeatedGroupDefinition(t, schema).Particle().(SequenceParticle)
+						if !ok || len(sequence.Particles()) != 2 {
+							t.Fatalf("matching type sequence = %v", sequence)
+						}
+						assertRepeatedGroupMatchingTypeFacts(t, schema, sequence, root, localFirst, target.localType)
+					})
+				}
+			}
+		}
+	}
+}
+
+func repeatedGroupTypeLocs(t *testing.T, root string, localFirst bool, localType string) (Loc, Loc) {
+	t.Helper()
+	localMarker := `<xs:element name="a" type="` + localType + `"`
+	localLoc := namedGroupChoiceLoc(t, root, localMarker)
+	refLoc := namedGroupChoiceLoc(t, root, `ref="g:a"`)
+	if localFirst {
+		return localLoc, refLoc
+	}
+	return refLoc, localLoc
+}
+
+func assertRepeatedGroupTypeConsistencyDiagnostic(t *testing.T, root string, err error, version XSDVersion, localFirst bool, localType string) {
+	t.Helper()
+	first, later := repeatedGroupTypeLocs(t, root, localFirst, localType)
+	diagnostic := requireDiagnostic(t, err)
+	if diagnostic.Class() != FailureInvalid || diagnostic.Code() != diagnosticSchemaGroupElementConsistencyCode || diagnostic.Loc() != later || !reflect.DeepEqual(diagnostic.Related(), []Loc{first}) || diagnostic.SpecRef() != schemaGroupElementConsistencySpecRef(version) || !errors.Is(err, errSchemaGroupElementConsistency) {
+		t.Fatalf("effective type diagnostic = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+	}
+}
+
+func assertRepeatedGroupMatchingTypeUPA(t *testing.T, root string, err error, version XSDVersion, localFirst bool, localType string) {
+	t.Helper()
+	first, later := repeatedGroupTypeLocs(t, root, localFirst, localType)
+	diagnostic := requireDiagnostic(t, err)
+	if diagnostic.Class() != FailureInvalid || diagnostic.Code() != diagnosticSchemaGroupReferenceChoiceUPACode || diagnostic.Loc() != later || !reflect.DeepEqual(diagnostic.Related(), []Loc{first}) || diagnostic.SpecRef() != schemaGroupNonAmbiguousSpecRef(version) || !errors.Is(err, errSchemaGroupReferenceChoiceUPA) {
+		t.Fatalf("matching type UPA = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+	}
+}
+
+func assertRepeatedGroupMatchingTypeFacts(t *testing.T, schema Schema, sequence SequenceParticle, root string, localFirst bool, localType string) {
+	t.Helper()
+	first, later := repeatedGroupTypeLocs(t, root, localFirst, localType)
+	firstChoice, firstOK := sequence.Particles()[0].(ChoiceParticle)
+	laterChoice, laterOK := sequence.Particles()[1].(ChoiceParticle)
+	if !firstOK || !laterOK || firstChoice.Loc() == laterChoice.Loc() || len(firstChoice.Alternatives()) != 1 || len(laterChoice.Alternatives()) != 1 {
+		t.Fatalf("matching choices = %v", sequence.Particles())
+	}
+	var local ElementParticle
+	var ref ElementReferenceParticle
+	var localOK, refOK bool
+	if localFirst {
+		local, localOK = firstChoice.Alternatives()[0].(ElementParticle)
+		ref, refOK = laterChoice.Alternatives()[0].(ElementReferenceParticle)
+	}
+	if !localFirst {
+		ref, refOK = firstChoice.Alternatives()[0].(ElementReferenceParticle)
+		local, localOK = laterChoice.Alternatives()[0].(ElementParticle)
+	}
+	wantType := mustTestQName(t, testXSDNamespace, "integer")
+	if localType == "g:Count" {
+		wantType = mustTestQName(t, "urn:siblings", "Count")
+	}
+	if !localOK || !refOK || local.Name() != mustTestQName(t, "urn:siblings", "a") || local.DeclaredType() != wantType || ref.Ref() != local.Name() || ref.TargetID().IsZero() || local.Occurrences().String() != "1/1" || ref.Occurrences().String() != "1/1" || local.Loc() != namedGroupChoiceLoc(t, root, `<xs:element name="a" type="`+localType+`"`) || ref.RefLoc() != namedGroupChoiceLoc(t, root, `ref="g:a"`) || first.IsZero() || later.IsZero() {
+		t.Fatalf("matching facts local=%v ref=%v", local, ref)
+	}
+	if len(schema.FindKind(ComponentKindElementDeclaration, mustTestQName(t, "urn:siblings", "a"))) != 1 {
+		t.Fatal("global target not retained")
+	}
+}
+
+func TestRepeatedNamedGroupDistinctAnonymousTypeIdentity(t *testing.T) {
+	for _, profile := range nestedGroupChoiceProfiles {
+		t.Run(profile.name, func(t *testing.T) {
+			anonymous := `<xs:element name="a"><xs:simpleType><xs:restriction base="xs:boolean"/></xs:simpleType></xs:element>`
+			root := repeatedGroupSource(profile.version, `<xs:sequence><xs:choice>`+anonymous+`</xs:choice><xs:choice><xs:element ref="g:a"/></xs:choice></xs:sequence>`)
+			root = strings.Replace(root, `<xs:element name="a" type="xs:integer"/><xs:element name="b"`, anonymous+`<xs:element name="b"`, 1)
+			schema, err := parseReferenceChoicePublic(t, root, profile.policy)
+			assertZeroSchema(t, schema)
+			diagnostic := requireDiagnostic(t, err)
+			first := allParticleTestTokenLoc(t, "root.xsd", root, anonymous, 1)
+			later := namedGroupChoiceLoc(t, root, `ref="g:a"`)
+			if diagnostic.Class() != FailureInvalid || diagnostic.Code() != diagnosticSchemaGroupElementConsistencyCode || diagnostic.Loc() != later || !reflect.DeepEqual(diagnostic.Related(), []Loc{first}) || diagnostic.SpecRef() != schemaGroupElementConsistencySpecRef(profile.factVersion) || !errors.Is(err, errSchemaGroupElementConsistency) {
+				t.Fatalf("distinct anonymous definitions = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+			}
+		})
+	}
+}
+
+func TestRepeatedNamedGroupTypelessSubstitutionPriorGate(t *testing.T) {
+	for _, profile := range nestedGroupChoiceProfiles {
+		t.Run(profile.name, func(t *testing.T) {
+			model := `<xs:sequence><xs:choice><xs:element name="a" type="xs:integer"/></xs:choice><xs:choice><xs:element ref="g:a"/></xs:choice></xs:sequence>`
+			root := repeatedGroupSource(profile.version, model)
+			root = strings.Replace(root, `<xs:element name="a" type="xs:integer"/><xs:element name="b"`, `<xs:element name="a" substitutionGroup="g:b"/><xs:element name="b"`, 1)
+			schema, err := parseReferenceChoicePublic(t, root, profile.policy)
+			assertZeroSchema(t, schema)
+			diagnostic := requireDiagnostic(t, err)
+			if diagnostic.Class() != FailureUnsupported || diagnostic.Code() != UnsupportedSchemaSyntaxCode || diagnostic.Feature() != FeatureSchemaSyntax || diagnostic.Loc() != namedGroupChoiceLoc(t, root, `substitutionGroup="g:b"`) || len(diagnostic.Related()) != 0 || diagnostic.SpecRef() != schemaSyntaxSpecRefForVersion(profile.factVersion) || !errors.Is(err, ErrUnsupported) {
+				t.Fatalf("typeless substitution prior gate = %s related %v cause %v", diagnostic, diagnostic.Related(), err)
+			}
+		})
+	}
+}
+
 func TestRepeatedNamedGroupOpaqueDoesNotHideIndependentUPA(t *testing.T) { //nolint:gocognit // Opaque projection stays unsupported unless later known positions independently compete.
 	for _, profile := range nestedGroupChoiceProfiles {
 		for _, test := range []struct {

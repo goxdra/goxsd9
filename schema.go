@@ -3530,7 +3530,7 @@ func resolveSchemaBuildResults(
 	if err != nil {
 		return schemaBuildResolution{}, err
 	}
-	if err := validateSchemaModelGroupElementConsistency(records, modelGroups, version); err != nil {
+	if err := validateSchemaModelGroupElementConsistency(records, modelGroups, elements, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
 	if err := validateSchemaModelGroupReferenceChoices(records, modelGroups, elements, version); err != nil {
@@ -3539,7 +3539,7 @@ func resolveSchemaBuildResults(
 	if err := validateRepeatedNamedGroupSiblings(records, modelGroups, elements, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
-	if err := validateSchemaModelGroupLocalOverlaps(records, modelGroups, version); err != nil {
+	if err := validateSchemaModelGroupLocalOverlaps(records, modelGroups, elements, version); err != nil {
 		return schemaBuildResolution{}, err
 	}
 	return schemaBuildResolution{
