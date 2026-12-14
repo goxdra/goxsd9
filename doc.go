@@ -167,6 +167,8 @@
 // forms use the admission-then-absence rule under every policy.
 // A direct xs:all on a named complex type retains one immutable ordered
 // AllParticle member view of local integer/decimal/Boolean declarations,
+// including inline Boolean restrictions without explicit facets and inline
+// integer/negativeInteger/decimal restrictions with local digit facets and inherited numeric facets,
 // built-in/named effective string/normalizedString/token/NMTOKEN/negativeInteger/
 // positiveInteger/nonPositiveInteger/nonNegativeInteger/long/int/short/byte/unsignedLong
 // declarations, built-in/facet-free named effective language/anyURI locals,
@@ -177,7 +179,7 @@
 // lexical forms under Strict10, including when their members would omit.
 // Type identities, reference and base locations, and exact occurrences persist;
 // inline complex members reject even at 0/0. Surviving duplicate names,
-// anonymous simple types, excluded member shapes, and other scalar types
+// other anonymous simple types, excluded member shapes, and other scalar types
 // return located diagnostics and no Schema. Other local owners remain gated.
 // ValidateInstance rejects modeled all
 // particles; GenerateGo returns nil output with an unsupported diagnostic.
@@ -349,10 +351,11 @@
 // choices and other local anonymous consumers remain query-only or rejected;
 // GenerateGo rejects global and local precisionDecimal targets, including
 // named-effective, inline, anonymous, and admitted extension shapes.
-// The supported local element anonymous model is limited to atomic
-// Boolean/integer/decimal/negativeInteger restrictions in the direct choice/sequence
-// and bounded extension shapes above; extension choices remain attribute-free,
-// while direct-sequence extensions may also have local uses. Local anonymous
+// Supported local anonymous atomic restrictions are limited to
+// Boolean/integer/decimal/negativeInteger across direct choices/sequences
+// and bounded extensions; named direct xs:all admits all four as inline members.
+// Extension choices remain attribute-free, while direct-sequence extensions
+// may also have local uses. Local anonymous
 // Boolean/integer/decimal/negativeInteger restrictions remain queryable; bounded
 // list/union direct sequences validate anonymous integer/negativeInteger siblings,
 // while other direct validation paths and generation reject them;

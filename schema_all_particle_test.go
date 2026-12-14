@@ -214,9 +214,6 @@ func TestDirectAllScalarGateAndReferenceTargetSeparation(t *testing.T) {
 		primary string
 	}{
 		{"inline string", `<xs:all><xs:element name="v"><xs:simpleType><xs:restriction base="xs:string"/></xs:simpleType></xs:element></xs:all>`, "", `<xs:simpleType>`},
-		{"inline integer", `<xs:all><xs:element name="v"><xs:simpleType><xs:restriction base="xs:integer"/></xs:simpleType></xs:element></xs:all>`, "", `<xs:simpleType>`},
-		{"inline decimal", `<xs:all><xs:element name="v"><xs:simpleType><xs:restriction base="xs:decimal"/></xs:simpleType></xs:element></xs:all>`, "", `<xs:simpleType>`},
-		{"inline boolean", `<xs:all><xs:element name="v"><xs:simpleType><xs:restriction base="xs:boolean"/></xs:simpleType></xs:element></xs:all>`, "", `<xs:simpleType>`},
 		{"inline complex", `<xs:all><xs:element name="v"><xs:complexType/></xs:element></xs:all>`, "", `<xs:complexType/>`},
 		{"precisionDecimal", `<xs:all><xs:element name="v" type="xs:precisionDecimal"/></xs:all>`, "", `type="xs:precisionDecimal"`},
 		{"named precisionDecimal", `<xs:all><xs:element name="v" type="r:Precise"/></xs:all>`, `<xs:simpleType name="Precise"><xs:restriction base="xs:precisionDecimal"/></xs:simpleType>`, `type="r:Precise"`},
@@ -459,7 +456,6 @@ func TestDirectAllOmittedOwnerSkipsResolvedUnsupportedMembers(t *testing.T) {
 	tests := []struct {
 		name, member, zeroMember, primary string
 	}{
-		{"anonymous integer", `<xs:element name="v"><xs:simpleType><xs:restriction base="xs:integer"/></xs:simpleType></xs:element>`, `<xs:element name="v" minOccurs="0" maxOccurs="0"><xs:simpleType><xs:restriction base="xs:integer"/></xs:simpleType></xs:element>`, `<xs:simpleType>`},
 		{"precisionDecimal", `<xs:element name="v" type="xs:precisionDecimal"/>`, `<xs:element name="v" type="xs:precisionDecimal" minOccurs="0" maxOccurs="0"/>`, `type="xs:precisionDecimal"`},
 	}
 	for _, policy := range []LanguagePolicy{Compatibility, Strict11} {

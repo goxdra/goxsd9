@@ -6,7 +6,6 @@ Parses XSD into immutable components or diagnostics.
 
 `NewResolvedSource`/`ParseSchema`/`Resolver` resolve XSD 1.0/1.1 graphs.
 `ParseSchemaWithPolicy` selects policy.
-Typed globals retain authored identity constraints; consumers reject.
 Named complex/extension owners: selected scalars. Attribute-free named simpleContent: selected strings. Standalone named empty complexType: block; source `Loc`.
 
 `ValidateInstance(schema, sourceID, reader)` checks instances with
@@ -25,9 +24,8 @@ Named/global-inline wildcard-only restrictions query ##any/##other/positive-set 
 Named-group sequences/nested choices: atomic integer/string/token; consumers reject.
 Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
 named-complex direct choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
-`GenerateGo` supports non-extension default-occurrence direct-choice refs to eligible
-typed Boolean/integer/decimal globals and ordered default-occurrence direct-sequence
-refs to eligible typed integer/decimal globals; others reject.
+`GenerateGo` supports eligible typed Boolean/integer/decimal global refs in
+default direct choices and integer/decimal refs in default direct sequences.
 Named choice/sequence and empty-base direct-sequence/grouped extensions query
 built-in/named short/int/byte/unsignedLong attributes; consumers reject.
 Named empty/direct-choice/direct-sequence/direct-all/direct-group/direct-sequence-extension owners and named G0 grouped extensions over supported empty/use-free bases query built-in/named facet-free QName local attributes; consumers reject.
@@ -35,6 +33,8 @@ Direct named-complex `xs:all`: ordered built-in/named effective
 integer/decimal/Boolean/string/token/NMTOKEN/negativeInteger/long/int/short/byte/unsignedLong,
 built-in/named normalizedString/positiveInteger/nonPositiveInteger/nonNegativeInteger,
 built-in/facet-free named effective language/anyURI locals; refs, exact bounds; consumers reject.
+Inline Boolean: facet-free; integer/negativeInteger/decimal: local digits/inherited numeric facets.
+Explicit bounds/enumeration, other kinds excluded.
 Compatibility/Strict11: global-element inline complexType admits negative `xs:anyAttribute` with one empty default-bound sequence and no uses; omitted/strict/lax require absent `notQName`, skip admits empty. Named direct choice/sequence complex types admit QName-only negative `notQName` under strict/lax/skip; symbolic `notQName` with negative `notNamespace` rejects lax/skip. Consumers reject. [Contract](doc.go).
 
 ## CLI
