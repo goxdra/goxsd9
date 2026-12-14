@@ -1,10 +1,8 @@
 # goxsd9
 
-Parses XSD into immutable components or diagnostics.
-
 ## Library
 
-`NewResolvedSource`/`ParseSchema`/`Resolver` resolve XSD 1.0/1.1 graphs.
+`NewResolvedSource`/`ParseSchema`/`Resolver` resolve XSD 1.0/1.1 graphs;
 `ParseSchemaWithPolicy` selects policy.
 Named complex/extension owners: selected scalars. Attribute-free named simpleContent: selected strings. Standalone named empty complexType: block; source `Loc`.
 
@@ -14,16 +12,18 @@ precisionDecimal lists/unions. Compatibility/Strict11 validate ordered
 precisionDecimal sequences of typed locals/global refs; `xsi:schemaLocation`
 never resolves. `GenerateGo(schema, packageName)` emits `xs:byte`/`xs:long`/`xs:int`/`xs:unsignedLong`:
 built-ins: `StrictInteger`; named: generated types.
-Selected local precisionDecimal attributes validate; `GenerateGo` rejects uses.
+Selected local precisionDecimal attributes validate; generation rejects.
 Untyped global elements expose abstract/nillable facts/`Loc`s; consumers reject. Named empty/choice/sequence/all/direct-group/grouped/sequence-extension complex owners query facet-free `xs:ID`; supported global-inline grouped/direct-sequence extensions query selected non-ID atomic local uses; consumers reject. `block=""` overrides blockDefault with `Loc`. Compatibility/Strict11 omit false/0 `inheritable` for named empty/all/choice/sequence/group or grouped/direct-sequence-extension locals, selected name-bearing non-ID global-inline grouped/direct-sequence-extension locals, and untyped global attributes (no view; refs reject).
 [contract](doc.go), [architecture](ARCHITECTURE.md#schema-model), [occurrences](docs/decisions/0007-particle-occurrence.md).
 
-Empty-base anonymous extensions query ref-only choices/nested group-ref/element-ref sequences; bounds/order/`Loc`s/wildcards persist, deeper nesting/attributes reject.
+Empty-base anonymous extensions: ref-only choices/nested group-ref/element-ref sequences; bounds/order/`Loc`s/wildcards persist, deeper nesting/attributes reject.
 Anonymous empty-base ref-sequences: built-in `xs:token`/`xs:anyURI`; consumers reject.
-Named/global-inline wildcard-only restrictions query ##any/##other/positive-set subsets of empty/use-free named bases; consumers reject.
-Named groups query repeated nested choices/sequences; consumers reject.
+Named/global-inline wildcard-only restrictions: ##any/##other/positive-set subsets of empty/use-free named bases; consumers reject.
+Named-group sequence: repeated local/ref nested choices;
+named-group choice: repeated ref-only nested sequences. Bounded attribution;
+opaque group-ref overlaps unsupported. Consumers reject owning group refs.
 Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
-named-complex direct choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
+direct ones: built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.
 `GenerateGo` supports eligible typed Boolean/integer/decimal global refs in
 default direct choices and integer/decimal refs in default direct sequences.
 Named choice/sequence and empty-base direct-sequence/grouped extensions query
@@ -43,7 +43,7 @@ Compatibility/Strict11: global-element inline complexType admits negative `xs:an
 go run ./cmd/goxsd9 parse schema.xsd
 ```
 
-Also: `validate`, `generate`.
+`validate`, `generate`.
 `generate`: stdout/`--output`; `--schema-root DIR` bounds resolution
 (stdin requires it); `--diagnostics json`: errors.
 
