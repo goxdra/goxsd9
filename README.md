@@ -21,7 +21,7 @@ Untyped global elements expose abstract/nillable facts/`Loc`s; consumers reject.
 Empty-base anonymous extensions query ref-only choices/nested group-ref/element-ref sequences; bounds/order/`Loc`s/wildcards persist, deeper nesting/attributes reject.
 Anonymous empty-base ref-sequences: built-in `xs:token`/`xs:anyURI`; consumers reject.
 Named/global-inline wildcard-only restrictions query ##any/##other/positive-set subsets of empty/use-free named bases; consumers reject.
-Named-group sequence/nested-choice: built-in/named integer/string/token, inline
+Named-group sequence/nested-choice: built-in/named integer/string/token/NCName, inline
 anonymous Boolean/integer/negativeInteger/decimal restrictions; consumers reject.
 Named-complex choices/sequences query built-in/named `xs:positiveInteger`/`xs:nonPositiveInteger`;
 named-complex direct choices/sequences query built-in/named effective `xs:normalizedString` facets/ranges; consumers reject.

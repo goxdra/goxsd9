@@ -52,10 +52,10 @@ SimpleContent: base/type/use `Loc`s, nil particle; dependencies first. Boolean/s
 Attribute-free named simpleContent queries facet-free language/anyURI; restrictions/consumers reject.
 Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; remaining extensions query-only.
 Syntax/policy/occurrences precede mapping; refs precede omission.
-Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
+Named choice/sequence and group locals match `targetNamespace`.
 Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
 Choices reject substitution overlaps; attribution unchecked. [Contract](doc.go).
-Named-group sequence/nested-choice inline Boolean/integer/negativeInteger/decimal: facts/IDs/occurrences.
+Group NCName locals: facets/Locs; inline Boolean/integer/negativeInteger/decimal: IDs/occurrences.
 Empty-base anonymous extensions: ref-only choice and/or nested group/element-ref sequence; bounds/order/targets/`Loc`s/wildcard persist.
 Deeper nesting/groups/wildcards/locals/attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.

@@ -236,6 +236,8 @@
 // their written type QName, target identity, type location, and copied effective
 // enumeration facts. Inline restrictions, refs, and value constraints remain
 // excluded. NCName instance validation and Go generation remain unsupported.
+// Named-group direct sequences and their one nested choice also query built-in
+// and named effective atomic NCName locals; owning group refs reject consumers.
 // Token/NMTOKEN current-state matrix: explicitly typed built-in or supported
 // named local particles in direct choices, sequences, and bounded
 // extensions are modeled and queryable. Named-group sequences and their one
