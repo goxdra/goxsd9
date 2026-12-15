@@ -234,8 +234,10 @@
 // supported named effective atomic NCName local declarations on named empty,
 // direct choice/sequence/all/group, grouped, and direct-sequence extension owners retain
 // their written type QName, target identity, type location, and copied effective
-// enumeration facts. Inline restrictions, refs, and value constraints remain
-// excluded. NCName instance validation and Go generation remain unsupported.
+// enumeration facts. Local NCName inline restrictions, attribute refs, and
+// value constraints remain excluded; NCName consumers remain unsupported.
+// Independently queryable global-element refs can target built-in, named, or
+// inline NCName; owning group refs reject validation and generation at RefLoc.
 // Token/NMTOKEN current-state matrix: explicitly typed built-in or supported
 // named local particles in direct choices, sequences, and bounded
 // extensions are modeled and queryable. Named-group sequences and their one
@@ -571,12 +573,15 @@
 // nesting, other owners, and attributes combined with these forms reject.
 // Validation and generation reject the admitted extension.
 // Named sequences and their one nested choice retain explicitly typed built-in
-// or named atomic integer/string/token local elements with copied type facts,
-// QName, source location, and exact bounds. Chameleon unprefixed named type
-// references adopt the effective namespace; standalone documents retain no
-// namespace. Differing types for one expanded name fail; unresolved attribution
-// is explicitly unsupported. Inline anonymous Boolean/integer/negativeInteger/
-// decimal atomic restrictions with the existing facet subset retain base,
+// or named atomic integer/string/token local elements and built-in/named
+// effective atomic NCName locals (existing enumeration restrictions only),
+// with copied type facts, QName, source location, and exact bounds. Owning
+// group refs reject both consumers at RefLoc. Chameleon
+// unprefixed named type references adopt the effective namespace; standalone
+// documents retain no namespace. Differing types for one expanded name fail;
+// unresolved attribution is explicitly unsupported. Inline anonymous
+// Boolean/integer/negativeInteger/decimal atomic restrictions with the existing
+// facet subset retain base,
 // effective facets, locations, and anonymous node IDs without a component ID
 // or Walk entry. Inline simple 0/0 leaves omit only after supported semantic
 // resolution; untyped 0/0 leaves omit after their checks. Invalid base/facet

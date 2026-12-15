@@ -5517,10 +5517,11 @@ const (
 	schemaScalarTypeGlobalElement schemaScalarTypeScope = iota + 1
 	schemaScalarTypeLocalParticle
 	schemaScalarTypeLocalDirectAll
+	schemaScalarTypeNamedGroupLocal
 )
 
 func (scope schemaScalarTypeScope) isLocalParticle() bool {
-	return scope == schemaScalarTypeLocalParticle || scope == schemaScalarTypeLocalDirectAll
+	return scope == schemaScalarTypeLocalParticle || scope == schemaScalarTypeLocalDirectAll || scope == schemaScalarTypeNamedGroupLocal
 }
 
 func (scope schemaScalarTypeScope) allowsBoolean() bool {
@@ -6554,6 +6555,9 @@ func builtinStringSchemaScalarTypeAllowedInScope(local string, scope schemaScala
 	if local == "language" || local == "anyURI" {
 		return scope == schemaScalarTypeLocalDirectAll
 	}
+	if local == "NCName" {
+		return scope == schemaScalarTypeNamedGroupLocal
+	}
 	return local == "string" || local == "token" || local == "NMTOKEN"
 }
 
@@ -6610,8 +6614,9 @@ func rejectUnsupportedLocalScalarType(input *schemaElementInput, simpleType sche
 		return unsupportedLocalSchemaScalarType(input, version, complexTargetSuffix)
 	case schemaSimpleTypeAtomicLanguage, schemaSimpleTypeAtomicAnyURI:
 		return rejectUnsupportedDirectAllAtomicLanguageAnyURI(input, simpleType, scope, version, complexTargetSuffix)
-	case schemaSimpleTypeAtomicNCName,
-		schemaSimpleTypeAtomicID,
+	case schemaSimpleTypeAtomicNCName:
+		return rejectUnsupportedNamedGroupNCNameLocalType(input, simpleType, version, complexTargetSuffix, scope)
+	case schemaSimpleTypeAtomicID,
 		schemaSimpleTypeAtomicQName:
 		return unsupportedLocalSchemaScalarType(input, version, complexTargetSuffix)
 	case schemaSimpleTypeAtomicUnknown,
@@ -6640,6 +6645,16 @@ func rejectUnsupportedLocalScalarType(input *schemaElementInput, simpleType sche
 		return nil
 	}
 	return unsupportedSequencePrecisionDecimal(input, version)
+}
+
+func rejectUnsupportedNamedGroupNCNameLocalType(input *schemaElementInput, simpleType schemaSimpleTypeResult, version XSDVersion, context string, scope schemaScalarTypeScope) error {
+	if scope != schemaScalarTypeNamedGroupLocal || input.inlineSimpleType != nil || simpleType.variety != SimpleTypeVarietyAtomicRestriction {
+		return unsupportedLocalSchemaScalarType(input, version, context)
+	}
+	if _, ok := simpleType.facets.(schemaStringFacetVariant); !ok {
+		return unsupportedLocalSchemaScalarType(input, version, context)
+	}
+	return nil
 }
 
 func rejectUnsupportedDirectAllAtomicLanguageAnyURI(input *schemaElementInput, simpleType schemaSimpleTypeResult, scope schemaScalarTypeScope, version XSDVersion, context string) error {
@@ -9805,7 +9820,7 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 	resolved, err := resolveSchemaScalarType(
 		input.typeInput, resolver.records, resolver.byName, resolver.visibleSources,
 		owner.id.Source(), resolver.simpleTypes, resolver.version,
-		"for named model-group local elements", schemaScalarTypeLocalParticle,
+		"for named model-group local elements", schemaScalarTypeNamedGroupLocal,
 		true, false, true, true,
 	)
 	if err != nil {
@@ -9815,7 +9830,7 @@ func (resolver *schemaModelGroupResolver) resolveLocalElement(input schemaElemen
 		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group inline local element type is outside the supported Boolean, integer, negativeInteger, and decimal restrictions", resolver.version)
 	}
 	if input.typeInput.inlineSimpleType == nil && !namedModelGroupLocalTypeAllowed(resolved) {
-		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic integer/string/token families", resolver.version)
+		return nil, newSchemaSyntaxUnsupportedForVersion(input.typeInput.typeLoc, "named model-group local element type is outside the supported atomic integer/string/token/NCName families", resolver.version)
 	}
 	if !input.occurrences.mapsToParticle() {
 		return nil, nil
@@ -9854,9 +9869,15 @@ func namedModelGroupLocalTypeAllowed(resolved schemaElementTypeResult) bool {
 		schemaSimpleTypeAtomicNegativeInteger, schemaSimpleTypeAtomicNonNegativeInteger,
 		schemaSimpleTypeAtomicNonPositiveInteger, schemaSimpleTypeAtomicPositiveInteger:
 		return true
+	case schemaSimpleTypeAtomicNCName:
+		if resolved.typeReference.variety != SimpleTypeVarietyAtomicRestriction {
+			return false
+		}
+		_, ok := resolved.typeReference.facets.(schemaStringFacetVariant)
+		return ok
 	case schemaSimpleTypeAtomicUnknown, schemaSimpleTypeAtomicDecimal,
 		schemaSimpleTypeAtomicPrecisionDecimal, schemaSimpleTypeAtomicLanguage,
-		schemaSimpleTypeAtomicNCName, schemaSimpleTypeAtomicAnyURI,
+		schemaSimpleTypeAtomicAnyURI,
 		schemaSimpleTypeAtomicID, schemaSimpleTypeAtomicQName:
 		return false
 	}

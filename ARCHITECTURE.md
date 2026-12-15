@@ -41,21 +41,21 @@ Typed globals retain identity constraints, XPath, scopes, `Loc`s, keyref targets
 IDs/duplicates precede refs; unresolved/invisible/ambiguous targets yield
 `FailureResolution`; wrong-kind/field-count yield `FailureInvalid`.
 
-Extensions/restrictions retain IDs/`Loc`s/wildcards. Named-base restrictions need
-completed particle-free, use-free bases. Derived namespace/process constraints
+Extensions/restrictions retain IDs/`Loc`s/wildcards. Named-base restrictions require
+completed particle/use-free bases. Derived namespace/process constraints
 must narrow; ##other retains origin under edition-specific rules.
-Negative/QName-constrained restriction comparisons remain unsupported.
-Missing bases, widening, final, cycles invalidate; missing derived
-wildcards, richer bodies, consumers are unsupported.
+Negative/QName-constrained comparisons remain unsupported.
+Missing bases/widening/final/cycles invalidate; absent derived
+wildcards/richer bodies/consumers are unsupported.
 Grouped/sequence IDs persist; ID/list/union and nested `inheritable` excluded.
 SimpleContent: base/type/use `Loc`s, nil particle; dependencies first. Boolean/string/integer/decimal, policy-gated `precisionDecimal`.
 Attribute-free named simpleContent queries facet-free language/anyURI; restrictions/consumers reject.
-Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; remaining extensions query-only.
+Direct/extension integer particles; named-direct sign restrictions. Built-in/named integers validate; extensions query-only.
 Syntax/policy/occurrences precede mapping; refs precede omission.
-Named direct choice/sequence and named-group sequence/nested-choice locals match `targetNamespace`.
+Named choice/sequence and named-group direct-sequence/nested-choice locals match `targetNamespace`.
 Compatibility/Strict11 admit; Strict10, absent/mismatched owners, form/ref conflicts invalidate.
 Choices reject substitution overlaps; attribution unchecked. [Contract](doc.go).
-Named-group sequence/nested-choice inline Boolean/integer/negativeInteger/decimal: facts/IDs/occurrences.
+Named-group direct-sequence/one-nested-choice NCName: copied atomic enumeration/fixed collapse; other explicit facets reject. Inline Boolean/integer/negativeInteger/decimal: IDs/occurrences.
 Empty-base anonymous extensions: ref-only choice and/or nested group/element-ref sequence; bounds/order/targets/`Loc`s/wildcard persist.
 Deeper nesting/groups/wildcards/locals/attributes reject.
 Type conflicts: XSD3063; ambiguity relates `Loc`s.
