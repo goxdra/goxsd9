@@ -58,6 +58,40 @@ func ExampleParseSchema() {
 	// child.xsd {urn:child}child
 }
 
+func ExampleParseSchema_unsupported() {
+	const source = `<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="T">
+    <xs:restriction base="xs:string">
+      <xs:assertion test="true()"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>`
+	root, err := goxsd9.NewResolvedSource(context.Background(), "assertion.xsd", io.NopCloser(strings.NewReader(source)))
+	if err != nil {
+		if _, printErr := fmt.Println("NewResolvedSource:", err); printErr != nil {
+			return
+		}
+		return
+	}
+	schema, err := goxsd9.ParseSchema(root, nil)
+	var diagnostic goxsd9.Diagnostic
+	if !errors.As(err, &diagnostic) || !errors.Is(err, goxsd9.ErrUnsupported) ||
+		diagnostic.Class() != goxsd9.FailureUnsupported || diagnostic.Code() != "XSD2019" ||
+		diagnostic.Feature() != goxsd9.FeatureID("xsd.assertion") ||
+		diagnostic.SpecRef() != "xsd11-structures#cAssertions" ||
+		diagnostic.Loc().Source() != "assertion.xsd" || diagnostic.Loc().Line() != 4 ||
+		diagnostic.Loc().Column() != 7 || !reflect.DeepEqual(schema, goxsd9.Schema{}) {
+		if _, printErr := fmt.Println("ParseSchema:", err); printErr != nil {
+			return
+		}
+		return
+	}
+	if _, printErr := fmt.Printf("%s at %s (%s); no schema\n", diagnostic.Code(), diagnostic.Loc(), diagnostic.Feature()); printErr != nil {
+		return
+	}
+	// Output: XSD2019 at assertion.xsd:4:7 (xsd.assertion); no schema
+}
+
 //nolint:gocognit // Keep all three public policy outcomes visible in one executable example.
 func ExampleParseSchemaWithPolicy() {
 	// The version label is user-authored; the policy selects whether this
